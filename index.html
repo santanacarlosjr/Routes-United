@@ -5,9 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="DIAD-X" />
+  <meta name="apple-mobile-web-app-title" content="Routes United" />
   <meta name="theme-color" content="#090d14" />
-  <title>DIAD-X Unified Route & Manifest</title>
+  <title>Routes United — Unified Route & Manifest</title>
+  <!-- Routes United App Icon (inline SVG) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23090d14' stroke='%23f59e0b' stroke-width='3'/%3E%3Cpath d='M16 46 C22 30 32 30 32 18 M48 46 C42 30 32 30 32 18' stroke='%23f59e0b' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='46' r='5' fill='%2338bdf8'/%3E%3Ccircle cx='48' cy='46' r='5' fill='%2310b981'/%3E%3Ccircle cx='32' cy='18' r='6' fill='%23fbbf24'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23090d14'/%3E%3Cpath d='M16 46 C22 30 32 30 32 18 M48 46 C42 30 32 30 32 18' stroke='%23f59e0b' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='16' cy='46' r='5' fill='%2338bdf8'/%3E%3Ccircle cx='48' cy='46' r='5' fill='%2310b981'/%3E%3Ccircle cx='32' cy='18' r='6' fill='%23fbbf24'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -178,15 +181,21 @@
   <header id="app-header" class="sticky top-0 z-30 bg-obsidian/95 backdrop-blur border-b border-slateborder px-3 pt-2.5 pb-2 space-y-2">
     <div id="app-header-row" class="flex items-center justify-between gap-2">
       <div id="app-brand" class="flex items-center gap-2 min-w-0">
-        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
-          <i data-lucide="package-check" class="w-5 h-5 text-amber-400"></i>
+        <!-- Routes United Logo -->
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0 overflow-hidden">
+          <svg viewBox="0 0 64 64" class="w-7 h-7" aria-hidden="true">
+            <path d="M16 46 C22 30 32 30 32 18 M48 46 C42 30 32 30 32 18" stroke="#f59e0b" stroke-width="5.5" stroke-linecap="round" fill="none" />
+            <circle cx="16" cy="46" r="5.5" fill="#38bdf8" />
+            <circle cx="48" cy="46" r="5.5" fill="#10b981" />
+            <circle cx="32" cy="18" r="6.5" fill="#fbbf24" />
+          </svg>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <h1 class="text-sm font-extrabold tracking-tight text-white">DIAD-X</h1>
+            <h1 class="text-sm font-extrabold tracking-tight text-white">Routes United</h1>
             <span id="app-badge" class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 m-caption text-[9px] font-mono font-bold text-amber-300">UNIFIED</span>
           </div>
-          <p class="m-caption text-[10px] font-mono text-slate-400 truncate">BKLYN-ZONE • SYNCED</p>
+          <p id="zone-status" class="m-caption text-[10px] font-mono text-slate-400 truncate">LOCATING GPS... • SYNCED</p>
         </div>
         <!-- Small screens only: opens the navigation menu -->
         <button id="btn-menu" type="button" class="menu-toggle" aria-expanded="false" aria-controls="app-nav">
@@ -571,6 +580,38 @@
     </div>
   </div>
 
+  <!-- MODAL: CONFIRM DELETE PLATFORM -->
+  <div id="delete-platform-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slatepanel border border-rose-500/40 p-4 space-y-3">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-extrabold text-white">Delete Platform?</h3>
+          <p id="delete-platform-msg" class="text-xs text-slate-300 mt-1">Are you sure you want to delete this platform?</p>
+          <p class="text-[11px] font-mono text-slate-400 mt-1">You can recover it anytime from the platform bar.</p>
+        </div>
+        <button id="btn-close-delete-platform" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-cancel-delete-platform" type="button" class="py-2.5 rounded-xl bg-obsidian border border-slateborder text-slate-300 text-xs font-bold">Cancel</button>
+        <button id="btn-confirm-delete-platform" type="button" class="py-2.5 rounded-xl bg-rose-500 text-white text-xs font-extrabold">Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RECOVER DELETED PLATFORMS -->
+  <div id="recover-platforms-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slatepanel border border-slateborder p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-white">Recover Deleted Platforms</h3>
+          <p class="text-[11px] text-slate-400">Tap Restore to bring any platform back.</p>
+        </div>
+        <button id="btn-close-recover-platforms" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="deleted-platforms-list" class="space-y-2 max-h-60 overflow-y-auto no-scrollbar"></div>
+    </div>
+  </div>
+
   <!-- MODAL: VEHICLE LOAD PLACEMENT (After Scan) -->
   <div id="load-placement-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-2xl bg-slatepanel border border-slateborder p-4 space-y-3">
@@ -629,6 +670,7 @@
     // =====================================================
     const MANIFEST_STORAGE_KEY = 'diad_unified_manifest_v2';
     const CUSTOM_PLATS_KEY = 'diad_custom_platforms_v1';
+    const DELETED_PLATS_KEY = 'diad_deleted_platforms_v1';
     const DRIVER_STORAGE_KEY = 'diad_driver_profile_v1';
     const TIMEKEEP_STORAGE_KEY = 'diad_timekeep_v1';
     const ARCHIVE_STORAGE_KEY = 'diad_driver_route_archive_v1';
@@ -681,6 +723,8 @@
     // APP STATE
     // =====================================================
     let platforms = [];
+    let deletedPlatforms = [];
+    let pendingDeletePlatformId = null;
     let state = {
       stops: [],
       filterPlatform: 'all',
@@ -707,10 +751,32 @@
     let navTargetStopId = null;
     let driverPos = { lat: 40.6960, lng: -73.9845 };
     let gpsWatchId = null;
+    let lastZoneLookup = { lat: null, lng: null, time: 0 };
 
-    // Camera
-    let cameraStream = null;
-    let cameraScanTimer = null;
+    // Updates the top header zone label from real GPS coordinates
+    async function updateZoneFromGPS(lat, lng, force = false) {
+      const el = document.getElementById('zone-status');
+      if (!el) return;
+      const now = Date.now();
+      const moved = lastZoneLookup.lat === null ||
+        Math.hypot(lat - lastZoneLookup.lat, lng - lastZoneLookup.lng) > 0.01;
+      if (!force && !moved && (now - lastZoneLookup.time) < 120000) return;
+      lastZoneLookup = { lat, lng, time: now };
+
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=10`);
+        if (!res.ok) throw new Error('Reverse geocode failed');
+        const data = await res.json();
+        const a = data.address || {};
+        const area = (a.borough || a.city_district || a.suburb || a.city || a.town || a.county || 'LOCAL')
+          .toString()
+          .toUpperCase()
+          .replace(/\s+/g, '-');
+        el.textContent = `${area}-ZONE • SYNCED`;
+      } catch (e) {
+        el.textContent = 'GPS-ZONE • SYNCED';
+      }
+    }
 
     // =====================================================
     // HELPERS
@@ -730,8 +796,23 @@
 
     function playScanBeep(type = 'success') {
       if (state.driver && state.driver.soundOnScan === false) return;
+      // Trigger haptic vibration on supported devices (Android / mobile browsers)
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (navigator.vibrate) {
+          if (type === 'success') {
+            navigator.vibrate(80);
+          } else {
+            navigator.vibrate([100, 50, 100]);
+          }
+        }
+      } catch (e) {}
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.connect(gain);
@@ -760,105 +841,78 @@
 
     function loadPlatforms() {
       let custom = [];
+      let deleted = [];
       try { custom = JSON.parse(localStorage.getItem(CUSTOM_PLATS_KEY) || '[]'); } catch (e) {}
-      platforms = [...DEFAULT_PLATFORMS, ...(Array.isArray(custom) ? custom : [])];
+      try { deleted = JSON.parse(localStorage.getItem(DELETED_PLATS_KEY) || '[]'); } catch (e) {}
+      deletedPlatforms = Array.isArray(deleted) ? deleted : [];
+      const deletedIds = new Set(deletedPlatforms.map(p => p.id));
+      platforms = [...DEFAULT_PLATFORMS, ...(Array.isArray(custom) ? custom : [])]
+        .filter(p => !deletedIds.has(p.id));
     }
 
-    function saveCustomPlatform(plat) {
-      let custom = [];
-      try { custom = JSON.parse(localStorage.getItem(CUSTOM_PLATS_KEY) || '[]'); } catch (e) {}
-      custom.push(plat);
-      localStorage.setItem(CUSTOM_PLATS_KEY, JSON.stringify(custom));
-      platforms.push(plat);
+    function saveDeletedPlatforms() {
+      try { localStorage.setItem(DELETED_PLATS_KEY, JSON.stringify(deletedPlatforms)); } catch (e) {}
     }
 
-    function loadDriver() {
-      const def = {
-        name: 'Alex Rivera',
-        workerId: 'DRV-4821',
-        phone: '(718) 555-0194',
-        email: 'alex.rivera@diadx.local',
-        shiftStatus: 'On Duty',
-        vehicleType: 'Cargo / Sprinter Van',
-        navApp: 'Google Maps',
-        soundOnScan: true,
-        vehicles: [
-          { id: 'v1', type: 'Cargo / Sprinter Van', model: '2023 Ford Transit', plate: 'KGY-4921', active: true }
-        ],
-        documents: []
-      };
-      try {
-        const saved = JSON.parse(localStorage.getItem(DRIVER_STORAGE_KEY) || 'null');
-        state.driver = saved ? { ...def, ...saved } : def;
-      } catch (e) { state.driver = def; }
-      if (!Array.isArray(state.driver.vehicles) || !state.driver.vehicles.length) {
-        state.driver.vehicles = def.vehicles;
+    function openDeletePlatformModal(platId) {
+      const plat = platforms.find(p => p.id === platId);
+      if (!plat) return;
+      pendingDeletePlatformId = platId;
+      document.getElementById('delete-platform-msg').textContent =
+        `Are you sure you want to delete "${plat.name}" from the platform bar?`;
+      document.getElementById('delete-platform-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function confirmDeletePlatform() {
+      if (!pendingDeletePlatformId) return;
+      const plat = platforms.find(p => p.id === pendingDeletePlatformId);
+      if (plat) {
+        if (!deletedPlatforms.some(p => p.id === plat.id)) {
+          deletedPlatforms.push({ ...plat, deletedAt: new Date().toISOString() });
+          saveDeletedPlatforms();
+        }
+        platforms = platforms.filter(p => p.id !== plat.id);
+        if (state.filterPlatform === plat.id) state.filterPlatform = 'all';
+        showToast(`Deleted ${plat.name} — tap ↺ to recover`);
       }
-      if (!Array.isArray(state.driver.documents)) state.driver.documents = [];
+      pendingDeletePlatformId = null;
+      document.getElementById('delete-platform-modal').classList.add('hidden');
+      renderAll();
     }
 
-    function saveDriver() {
-      try { localStorage.setItem(DRIVER_STORAGE_KEY, JSON.stringify(state.driver)); } catch (e) {}
-    }
-
-    function loadTimeState() {
-      try {
-        const s = JSON.parse(localStorage.getItem(TIMEKEEP_STORAGE_KEY) || 'null');
-        if (s) timeState = { ...timeState, ...s };
-      } catch (e) {}
-    }
-    function saveTimeState() {
-      try { localStorage.setItem(TIMEKEEP_STORAGE_KEY, JSON.stringify(timeState)); } catch (e) {}
-    }
-
-    function loadArchives() {
-      try { routeArchives = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '[]'); } catch (e) { routeArchives = []; }
-    }
-    function saveArchives() {
-      try { localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(routeArchives)); } catch (e) {}
-    }
-
-    function loadPodDb() {
-      try { podPhotoDb = JSON.parse(localStorage.getItem(POD_DB_STORAGE_KEY) || '{}'); } catch (e) { podPhotoDb = {}; }
-    }
-    function savePodDb() {
-      try { localStorage.setItem(POD_DB_STORAGE_KEY, JSON.stringify(podPhotoDb)); } catch (e) {}
-    }
-
-    function loadStopIntelDb() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(STOP_INTEL_STORAGE_KEY) || '{}');
-        stopIntelDb = (saved && typeof saved === 'object') ? saved : {};
-      } catch (e) { stopIntelDb = {}; }
-    }
-    function saveStopIntelDb() {
-      try { localStorage.setItem(STOP_INTEL_STORAGE_KEY, JSON.stringify(stopIntelDb)); } catch (e) {}
-    }
-
-    function loadState() {
-      loadPlatforms();
-      loadDriver();
-      loadTimeState();
-      loadArchives();
-      loadPodDb();
-      loadStopIntelDb();
-      try {
-        const saved = JSON.parse(localStorage.getItem(MANIFEST_STORAGE_KEY) || 'null');
-        state.stops = (saved && Array.isArray(saved.stops)) ? saved.stops : [];
-      } catch (e) {
-        state.stops = [];
+    function openRecoverPlatformsModal() {
+      const list = document.getElementById('deleted-platforms-list');
+      if (!deletedPlatforms.length) {
+        list.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">No deleted platforms to recover.</div>`;
+      } else {
+        list.innerHTML = deletedPlatforms.map(p => `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-obsidian border border-slateborder">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.hex}"></span>
+              <span class="text-xs font-bold text-white truncate">${p.name}</span>
+            </div>
+            <button type="button" data-recover-plat="${p.id}" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-bold shrink-0">Restore</button>
+          </div>
+        `).join('');
+        list.querySelectorAll('[data-recover-plat]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.recoverPlat;
+            const found = deletedPlatforms.find(p => p.id === id);
+            if (!found) return;
+            deletedPlatforms = deletedPlatforms.filter(p => p.id !== id);
+            saveDeletedPlatforms();
+            loadPlatforms();
+            renderAll();
+            openRecoverPlatformsModal();
+            showToast(`Restored ${found.name}`);
+          });
+        });
       }
+      document.getElementById('recover-platforms-modal').classList.remove('hidden');
+      lucide.createIcons();
     }
 
-    function saveState() {
-      try {
-        localStorage.setItem(MANIFEST_STORAGE_KEY, JSON.stringify({ stops: state.stops }));
-      } catch (e) {}
-    }
-
-    // =====================================================
-    // RENDERING: KPIs & PLATFORM CHIPS
-    // =====================================================
     function renderHeader() {
       const total = state.stops.length;
       const done = state.stops.filter(s => s.status === 'delivered').length;
@@ -870,21 +924,52 @@
       document.getElementById('kpi-loaded').textContent = loaded;
 
       const wrap = document.getElementById('platform-chips');
-      const allBtn = `<button data-filter="all" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 transition ${state.filterPlatform === 'all' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slatepanel text-slate-300 border-slateborder'}">All ${total}</button>`;
+      const allBtn = `<button data-filter="all" type="button" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 transition ${state.filterPlatform === 'all' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slatepanel text-slate-300 border-slateborder'}">All (${total})</button>`;
       const platBtns = platforms.map(p => {
         const count = state.stops.filter(s => s.platform === p.id).length;
         const active = state.filterPlatform === p.id;
-        return `<button data-filter="${p.id}" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 flex items-center gap-1.5 transition" style="border-color:${p.hex}${active ? '' : '66'}; background:${active ? p.hex : p.hex + '1f'}; color:${active ? '#090d14' : '#f8fafc'};">
-          <span class="w-1.5 h-1.5 rounded-full" style="background:${active ? '#090d14' : p.hex}"></span>
-          ${p.name} <span class="opacity-80 font-mono">${count}</span>
+        return `<button data-filter="${p.id}" type="button" class="px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 transition flex items-center gap-1.5" style="${active ? `background:${p.hex}; color:#090d14; border-color:${p.hex};` : `background:#111827; color:#e2e8f0; border-color:${p.hex}55;`}">
+          <span class="w-2 h-2 rounded-full" style="background:${active ? '#090d14' : p.hex};"></span>
+          ${p.name} (${count})
         </button>`;
       }).join('');
       const addBtn = `<button id="btn-open-platform-modal" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-bold border border-amber-500/40 bg-amber-500/15 text-amber-300 shrink-0">+</button>`;
-      wrap.innerHTML = allBtn + platBtns + addBtn;
+      const recoverBtn = deletedPlatforms.length
+        ? `<button id="btn-open-recover-platforms" type="button" title="Recover deleted platforms" class="px-2.5 py-1 rounded-full text-[10px] font-bold border border-slateborder bg-slatepanel text-slate-300 shrink-0 flex items-center gap-1">↺ <span class="font-mono">${deletedPlatforms.length}</span></button>`
+        : '';
+      wrap.innerHTML = allBtn + platBtns + addBtn + recoverBtn;
 
       wrap.querySelectorAll('[data-filter]').forEach(btn => {
+        const pid = btn.dataset.filter;
+        let holdTimer = null;
+        let didHold = false;
+
+        if (pid !== 'all') {
+          const startHold = () => {
+            didHold = false;
+            holdTimer = setTimeout(() => {
+              didHold = true;
+              openDeletePlatformModal(pid);
+            }, 520);
+          };
+          const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+          btn.addEventListener('touchstart', startHold, { passive: true });
+          btn.addEventListener('touchend', cancelHold);
+          btn.addEventListener('touchmove', cancelHold);
+          btn.addEventListener('touchcancel', cancelHold);
+          btn.addEventListener('mousedown', startHold);
+          btn.addEventListener('mouseup', cancelHold);
+          btn.addEventListener('mouseleave', cancelHold);
+          btn.addEventListener('contextmenu', e => {
+            e.preventDefault();
+            cancelHold();
+            openDeletePlatformModal(pid);
+          });
+        }
+
         btn.addEventListener('click', () => {
-          state.filterPlatform = btn.dataset.filter;
+          if (didHold) { didHold = false; return; }
+          state.filterPlatform = pid;
           renderAll();
         });
       });
@@ -892,42 +977,118 @@
       if (openPlat) openPlat.addEventListener('click', () => {
         document.getElementById('platform-modal').classList.remove('hidden');
       });
+      const openRec = document.getElementById('btn-open-recover-platforms');
+      if (openRec) openRec.addEventListener('click', openRecoverPlatformsModal);
     }
 
     // =====================================================
-    // RENDERING: ROUTE LIST
+    // STORAGE HELPERS & CORE RENDERERS
     // =====================================================
-    function getStopIntelSummary(address) {
-      const intel = stopIntelDb[normalizeAddressKey(address)];
-      if (!intel) return '';
-      const parts = [];
-      if (intel.gateCode) parts.push(`🔐 ${intel.gateCode}`);
-      if (Array.isArray(intel.tags)) {
-        intel.tags.forEach(id => {
-          const found = STOP_INTEL_TAGS.find(t => t.id === id);
-          if (found) parts.push(`${found.icon} ${found.label}`);
-        });
+    function saveState() {
+      try { localStorage.setItem(MANIFEST_STORAGE_KEY, JSON.stringify(state.stops)); } catch (e) {}
+    }
+
+    function saveDriver() {
+      try { localStorage.setItem(DRIVER_STORAGE_KEY, JSON.stringify(state.driver)); } catch (e) {}
+    }
+
+    function saveTimeState() {
+      try { localStorage.setItem(TIMEKEEP_STORAGE_KEY, JSON.stringify(timeState)); } catch (e) {}
+    }
+
+    function saveArchives() {
+      try { localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(routeArchives)); } catch (e) {}
+    }
+
+    function savePodDb() {
+      try { localStorage.setItem(POD_DB_STORAGE_KEY, JSON.stringify(podPhotoDb)); } catch (e) {}
+    }
+
+    function saveStopIntelDb() {
+      try { localStorage.setItem(STOP_INTEL_STORAGE_KEY, JSON.stringify(stopIntelDb)); } catch (e) {}
+    }
+
+    function saveCustomPlatform(plat) {
+      let custom = [];
+      try { custom = JSON.parse(localStorage.getItem(CUSTOM_PLATS_KEY) || '[]'); } catch (e) {}
+      if (!Array.isArray(custom)) custom = [];
+      custom.push(plat);
+      try { localStorage.setItem(CUSTOM_PLATS_KEY, JSON.stringify(custom)); } catch (e) {}
+      loadPlatforms();
+    }
+
+    function loadState() {
+      loadPlatforms();
+      try {
+        const savedStops = JSON.parse(localStorage.getItem(MANIFEST_STORAGE_KEY) || '[]');
+        state.stops = Array.isArray(savedStops) ? savedStops : [];
+      } catch (e) {
+        state.stops = [];
       }
-      if (intel.notes) parts.push(intel.notes);
-      return parts.join(' • ');
+      try {
+        const savedDriver = JSON.parse(localStorage.getItem(DRIVER_STORAGE_KEY) || 'null');
+        state.driver = savedDriver && typeof savedDriver === 'object' ? savedDriver : {
+          name: 'Driver',
+          workerId: 'RU-1001',
+          vehicleType: 'Cargo / Sprinter Van',
+          shiftStatus: 'ACTIVE',
+          navApp: 'Google Maps',
+          soundOnScan: true,
+          vehicles: [{ id: 'v_default', type: 'Cargo / Sprinter Van', model: 'Standard Van', plate: 'TBD' }],
+          documents: []
+        };
+      } catch (e) {
+        state.driver = {
+          name: 'Driver',
+          workerId: 'RU-1001',
+          vehicleType: 'Cargo / Sprinter Van',
+          shiftStatus: 'ACTIVE',
+          navApp: 'Google Maps',
+          soundOnScan: true,
+          vehicles: [{ id: 'v_default', type: 'Cargo / Sprinter Van', model: 'Standard Van', plate: 'TBD' }],
+          documents: []
+        };
+      }
+      if (!Array.isArray(state.driver.vehicles)) state.driver.vehicles = [];
+      if (!Array.isArray(state.driver.documents)) state.driver.documents = [];
+      try {
+        const savedTime = JSON.parse(localStorage.getItem(TIMEKEEP_STORAGE_KEY) || 'null');
+        if (savedTime && typeof savedTime === 'object') timeState = savedTime;
+      } catch (e) {}
+      try {
+        const savedArch = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '[]');
+        routeArchives = Array.isArray(savedArch) ? savedArch : [];
+      } catch (e) { routeArchives = []; }
+      try {
+        const savedPod = JSON.parse(localStorage.getItem(POD_DB_STORAGE_KEY) || '{}');
+        podPhotoDb = savedPod && typeof savedPod === 'object' ? savedPod : {};
+      } catch (e) { podPhotoDb = {}; }
+      try {
+        const savedIntel = JSON.parse(localStorage.getItem(STOP_INTEL_STORAGE_KEY) || '{}');
+        stopIntelDb = savedIntel && typeof savedIntel === 'object' ? savedIntel : {};
+      } catch (e) { stopIntelDb = {}; }
     }
 
     function renderRoute() {
       const list = document.getElementById('route-list');
-      const q = (document.getElementById('route-search').value || '').toLowerCase().trim();
+      if (!list) return;
+      const q = (document.getElementById('route-search')?.value || '').trim().toLowerCase();
       const filtered = state.stops.filter(s => {
         if (state.filterPlatform !== 'all' && s.platform !== state.filterPlatform) return false;
         if (!q) return true;
-        return s.address.toLowerCase().includes(q) ||
-          s.neighborhood.toLowerCase().includes(q) ||
-          (s.notes || '').toLowerCase().includes(q) ||
-          (s.packages || []).some(pk => (pk.barcode || '').toLowerCase().includes(q));
+        const pkgMatch = (s.packages || []).some(pk => (pk.barcode || '').toLowerCase().includes(q));
+        return (s.address || '').toLowerCase().includes(q) ||
+          (s.neighborhood || '').toLowerCase().includes(q) ||
+          (s.notes || '').toLowerCase().includes(q) || pkgMatch;
       });
+
       if (!filtered.length) {
-        list.innerHTML = `<div class="p-8 text-center rounded-2xl bg-slatepanel border border-slateborder space-y-1.5">
-          <div class="text-sm font-extrabold text-white">Ready for Your Shift</div>
-          <div class="text-xs text-slate-400">Open the <span class="text-amber-400 font-bold">Scan</span> tab to scan barcodes, QR codes, or read shipping labels with OCR.</div>
+        list.innerHTML = `<div class="p-8 text-center rounded-2xl bg-slatepanel border border-slateborder space-y-1">
+          <div class="text-sm font-bold text-white">No stops on manifest</div>
+          <div class="text-xs text-slate-400">Open the <button id="btn-empty-go-scan" type="button" class="inline-flex items-center px-2 py-0.5 mx-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold active:scale-95 transition">Scan</button> tab to add packages to your route.</div>
         </div>`;
+        const goScanBtn = document.getElementById('btn-empty-go-scan');
+        if (goScanBtn) goScanBtn.addEventListener('click', () => switchTab('scan'));
         return;
       }
 
@@ -935,14 +1096,12 @@
         const p = getPlatform(s.platform);
         const isDone = s.status === 'delivered';
         const isExc = s.status === 'exception';
-        const isSelected = state.selectedStopId === s.id;
-        const intelText = getStopIntelSummary(s.address);
+        const intel = stopIntelDb[normalizeAddressKey(s.address)];
+        const intelText = intel ? [intel.gateCode ? `Code: ${intel.gateCode}` : '', intel.notes || ''].filter(Boolean).join(' • ') : '';
         return `
-          <div data-stop-id="${s.id}" style="--plat-accent:${p.hex}" class="stop-card p-3 rounded-2xl bg-slatepanel border cursor-pointer active:scale-[0.99] transition ${
-            isDone ? 'border-emerald-500/40 opacity-70' : isExc ? 'border-rose-500/40' : 'stop-card-pending'
-          } ${isSelected && !isDone ? 'stop-card-selected' : ''}">
+          <div data-stop-card="${s.id}" class="p-3 rounded-2xl bg-slatepanel border ${isDone ? 'border-emerald-500/40 opacity-75' : isExc ? 'border-rose-500/40' : 'stop-card-pending'} cursor-pointer active:scale-[0.99] transition" style="--plat-accent:${p.hex};">
             <div class="flex items-start gap-2.5">
-              <div class="w-8 h-8 rounded-xl flex items-center justify-center font-mono font-extrabold text-xs shrink-0" style="background:${p.hex}26; color:${p.hex}; border:1px solid ${p.hex}55;">
+              <div class="w-8 h-8 rounded-xl flex items-center justify-center font-extrabold text-xs shrink-0" style="background:${p.hex}26; color:${p.hex}; border:1px solid ${p.hex}55;">
                 ${idx + 1}
               </div>
               <div class="min-w-0 flex-1">
@@ -952,7 +1111,7 @@
                     <span class="text-[10px] font-mono text-slate-400 truncate m-full">${s.neighborhood}</span>
                   </div>
                   <span class="m-caption text-[10px] font-mono font-bold ${isDone ? 'text-emerald-400' : isExc ? 'text-rose-400' : 'text-slate-400'}">
-                    ${isDone ? 'DELIVERED' : isExc ? 'EXCEPTION' : s.packages.length + ' PKG'}
+                    ${isDone ? 'DELIVERED' : isExc ? 'EXCEPTION' : (s.packages || []).length + ' PKG'}
                   </span>
                 </div>
                 <div class="text-sm font-bold text-white mt-1 leading-snug">${s.address}</div>
@@ -965,58 +1124,31 @@
           </div>`;
       }).join('');
 
-      list.querySelectorAll('.stop-card').forEach(card => {
-        card.addEventListener('click', () => {
-          state.selectedStopId = card.dataset.stopId;
-          renderRoute();
-          openStopModal(card.dataset.stopId);
-        });
+      list.querySelectorAll('[data-stop-card]').forEach(el => {
+        el.addEventListener('click', () => openStopModal(el.dataset.stopCard));
       });
     }
 
-    // =====================================================
-    // MODAL: STOP POD + DRIVER INTEL
-    // =====================================================
     function renderModalIntelTags() {
       const wrap = document.getElementById('modal-intel-tags');
       if (!wrap) return;
-      wrap.innerHTML = STOP_INTEL_TAGS.map(tag => {
-        const active = modalIntelSelectedTags.has(tag.id);
-        return `<button type="button" data-intel-tag="${tag.id}" class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition active:scale-95 ${
-          active ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-slatepanel border-slateborder text-slate-400 hover:text-white'
-        }">${tag.icon} ${tag.label}</button>`;
+      wrap.innerHTML = STOP_INTEL_TAGS.map(t => {
+        const active = modalIntelSelectedTags.has(t.id);
+        return `<button type="button" data-intel-tag="${t.id}" class="px-2 py-1 rounded-lg text-[10px] font-bold border transition ${active ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slatepanel text-slate-300 border-slateborder'}">${t.icon} ${t.label}</button>`;
       }).join('');
-    }
-
-    function applyStopIntelToModal(stop) {
-      if (!stop) return;
-      const intelKey = normalizeAddressKey(stop.address);
-      const intel = stopIntelDb[intelKey] || { tags: [], gateCode: '', notes: '' };
-      modalIntelSelectedTags = new Set(intel.tags || []);
-      renderModalIntelTags();
-      const gateEl = document.getElementById('modal-intel-gate');
-      const notesEl = document.getElementById('modal-intel-notes');
-      const statusEl = document.getElementById('modal-intel-status');
-      if (gateEl) gateEl.value = intel.gateCode || '';
-      if (notesEl) notesEl.value = intel.notes || '';
-      if (statusEl) {
-        statusEl.textContent = intel.updatedAt
-          ? `Updated ${new Date(intel.updatedAt).toLocaleDateString()} • ${intel.updatedBy || 'Driver'}`
-          : 'No intel yet';
-      }
     }
 
     function openStopModal(stopId) {
       const stop = state.stops.find(s => s.id === stopId);
       if (!stop) return;
       state.activeStopId = stopId;
+      const idx = state.stops.findIndex(s => s.id === stopId);
       const p = getPlatform(stop.platform);
-      const idx = state.stops.indexOf(stop) + 1;
 
-      document.getElementById('modal-stop-num').textContent = `#${idx}`;
+      document.getElementById('modal-stop-num').textContent = `#${idx + 1}`;
       const platBadge = document.getElementById('modal-plat-badge');
       platBadge.textContent = p.name;
-      platBadge.style.background = p.hex + '26';
+      platBadge.style.background = `${p.hex}26`;
       platBadge.style.color = p.hex;
 
       const loadBadge = document.getElementById('modal-load-badge');
@@ -1028,18 +1160,17 @@
       }
 
       document.getElementById('modal-address').textContent = stop.address;
-      document.getElementById('modal-notes').textContent = `${stop.neighborhood}${stop.notes ? ' • ' + stop.notes : ''}`;
+      document.getElementById('modal-notes').textContent = stop.notes || stop.neighborhood || '';
 
-      // Packages verification
-      const verified = stop.packages.filter(pk => pk.verified).length;
-      document.getElementById('modal-verify-status').textContent = `${verified}/${stop.packages.length} Verified`;
-      document.getElementById('modal-packages-list').innerHTML = stop.packages.map(pk => `
+      const pkgs = stop.packages || [];
+      const verified = pkgs.filter(pk => pk.verified).length;
+      document.getElementById('modal-verify-status').textContent = `${verified}/${pkgs.length} Verified`;
+      document.getElementById('modal-packages-list').innerHTML = pkgs.map(pk => `
         <div class="m-wrap flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slatepanel border ${pk.verified ? 'border-emerald-500/40' : 'border-slateborder'} text-xs font-mono">
           <span class="text-slate-200">${pk.barcode}</span>
           <span class="${pk.verified ? 'text-emerald-400' : 'text-amber-400'} font-bold">${pk.verified ? 'VERIFIED' : 'PENDING'}</span>
         </div>`).join('');
 
-      // POD photo preview
       const preview = document.getElementById('modal-pod-preview');
       if (stop.podPhoto) {
         preview.src = stop.podPhoto;
@@ -1048,31 +1179,33 @@
         preview.classList.add('hidden');
       }
 
-      // Previous Verified Door Photos (Anti-Fraud)
-      const prevMatches = podPhotoDb[normalizeAddressKey(stop.address)] || [];
+      const key = normalizeAddressKey(stop.address);
+      const prevPods = podPhotoDb[key] || [];
       const prevBox = document.getElementById('modal-prev-pod-box');
-      if (prevMatches.length) {
+      if (prevPods.length) {
         prevBox.classList.remove('hidden');
-        document.getElementById('modal-prev-pod-count').textContent = `${prevMatches.length} match`;
-        document.getElementById('modal-prev-pod-strip').innerHTML = prevMatches.slice(0, 5).map(m =>
-          `<img src="${m.photo}" class="w-16 h-16 rounded-lg object-cover border border-sky-400/40 shrink-0" title="${new Date(m.timestamp).toLocaleDateString()}" />`
+        document.getElementById('modal-prev-pod-count').textContent = `${prevPods.length} match${prevPods.length > 1 ? 'es' : ''}`;
+        document.getElementById('modal-prev-pod-strip').innerHTML = prevPods.slice(-4).reverse().map(e =>
+          `<img src="${e.photo}" class="w-16 h-16 rounded-lg object-cover border border-sky-500/40 shrink-0" alt="Previous POD" />`
         ).join('');
       } else {
         prevBox.classList.add('hidden');
       }
 
-      applyStopIntelToModal(stop);
+      const intel = stopIntelDb[key];
+      modalIntelSelectedTags = new Set(intel?.tags || []);
+      renderModalIntelTags();
+      document.getElementById('modal-intel-gate').value = intel?.gateCode || '';
+      document.getElementById('modal-intel-notes').value = intel?.notes || '';
+      document.getElementById('modal-intel-status').textContent = intel ? `Updated • ${intel.updatedBy || 'Driver'}` : 'Address DB';
+
       document.getElementById('stop-modal').classList.remove('hidden');
       lucide.createIcons();
     }
 
-    // =====================================================
-    // MAP & IN-APP GPS NAVIGATION
-    // =====================================================
     function initMapIfNeeded() {
-      const el = document.getElementById('leaflet-map');
-      if (!el || mapInstance) return;
-      mapInstance = L.map(el, { zoomControl: true }).setView([40.682, -73.962], 12);
+      if (mapInstance || typeof L === 'undefined') return;
+      mapInstance = L.map('leaflet-map').setView([driverPos.lat, driverPos.lng], 13);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '&copy; OpenStreetMap'
@@ -1080,7 +1213,6 @@
       mapMarkersLayer = L.layerGroup().addTo(mapInstance);
       mapLineLayer = L.layerGroup().addTo(mapInstance);
       navLineLayer = L.layerGroup().addTo(mapInstance);
-      renderMapMarkers();
     }
 
     function renderMapMarkers() {
@@ -1304,8 +1436,8 @@
 
         <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder flex items-center justify-between">
           <div>
-            <div class="text-xs font-extrabold text-white">Beep Sound on Scan</div>
-            <div class="text-[10px] text-slate-400">Plays a confirmation tone on barcode/OCR scan.</div>
+            <div class="text-xs font-extrabold text-white">Sound & Vibration on Scan</div>
+            <div class="text-[10px] text-slate-400">Plays a confirmation tone and vibration (on supported devices) on barcode/OCR scan.</div>
           </div>
           <button id="btn-toggle-sound" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border ${d.soundOnScan !== false ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-obsidian border-slateborder text-slate-400'}">
             ${d.soundOnScan !== false ? 'ON' : 'OFF'}
@@ -1511,6 +1643,17 @@
     document.addEventListener('DOMContentLoaded', () => {
       loadState();
       renderAll();
+
+      // Detect driver's real GPS zone for the top status bar
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(pos => {
+          driverPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          updateZoneFromGPS(driverPos.lat, driverPos.lng, true);
+        }, () => {
+          const el = document.getElementById('zone-status');
+          if (el) el.textContent = 'LOCAL-ZONE • SYNCED';
+        }, { enableHighAccuracy: true, timeout: 8000 });
+      }
 
       // Navigation (tab bar on wide screens, menu on small ones)
       initMenu();
@@ -1775,6 +1918,10 @@
 
       // Custom Platform Modal
       document.getElementById('btn-close-platform-modal').addEventListener('click', () => document.getElementById('platform-modal').classList.add('hidden'));
+      document.getElementById('btn-close-delete-platform').addEventListener('click', () => document.getElementById('delete-platform-modal').classList.add('hidden'));
+      document.getElementById('btn-cancel-delete-platform').addEventListener('click', () => document.getElementById('delete-platform-modal').classList.add('hidden'));
+      document.getElementById('btn-confirm-delete-platform').addEventListener('click', confirmDeletePlatform);
+      document.getElementById('btn-close-recover-platforms').addEventListener('click', () => document.getElementById('recover-platforms-modal').classList.add('hidden'));
       document.querySelectorAll('.pcolor-pick').forEach(b => {
         b.addEventListener('click', () => {
           customPlatColor = b.dataset.pcolor;
@@ -1805,9 +1952,12 @@
         };
         routeArchives.push(record);
         saveArchives();
-        downloadJson(record, `DIAD-X_${record.driverId}_${new Date().toISOString().slice(0,10)}.json`);
+        downloadJson(record, `RoutesUnited_${record.driverId}_${new Date().toISOString().slice(0,10)}.json`);
         renderSummary();
         showToast('EOD Route Archive saved & downloaded');
+      });
+      document.getElementById('btn-export-pod-db').addEventListener('click', () => {
+        downloadJson(podPhotoDb, 'RoutesUnited_POD_AntiFraud_DB.json');
       });
       document.getElementById('btn-export-pod-db').addEventListener('click', () => {
         downloadJson(podPhotoDb, 'DIAD-X_POD_AntiFraud_DB.json');
