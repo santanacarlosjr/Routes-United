@@ -1,0 +1,1861 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DIAD-X" />
+  <meta name="theme-color" content="#090d14" />
+  <title>DIAD-X Unified Route & Manifest</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#090d14',
+            slatepanel: '#111827',
+            slateborder: '#1f2937',
+            diadgold: '#f59e0b'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Leaflet Map (No API Key Required) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Tesseract.js OCR for Shipping Labels -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #090d14;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Dark-mode styling for free OpenStreetMap tiles */
+    .leaflet-container { background: #0f172a; font-family: 'Inter', sans-serif; }
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(75%);
+    }
+
+    /* Platform-colored stop selection & hover highlight */
+    .stop-card-pending {
+      border-color: #1f2937;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+    .stop-card-pending:hover,
+    .stop-card-selected {
+      border-color: var(--plat-accent, #f59e0b) !important;
+      box-shadow: 0 0 0 1px var(--plat-accent, #f59e0b), 0 0 18px -6px var(--plat-accent, #f59e0b);
+    }
+
+    .safe-pb { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
+
+    img, video, iframe, embed, object { max-width: 100%; }
+    .menu-toggle { display: none; }
+
+    /* =====================================================
+       PHONES & SMALL SCREENS (portrait phones, and phones held sideways).
+       Everything below is scoped to this query; wider screens are unaffected.
+       The "body" / id prefixes outrank the Tailwind utilities injected at runtime.
+       ===================================================== */
+    @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
+      /* --- Text: 16px for anything you read, 13px for badges and field captions --- */
+      body .text-sm,
+      body .text-xs,
+      body [class~="text-[11px]"],
+      body [class~="text-[10px]"],
+      body [class~="text-[9px]"] { font-size: 1rem; line-height: 1.4; }
+      body :is(h1, h2, h3).text-sm { font-size: 1.125rem; }
+      body .m-caption { font-size: 0.8125rem; line-height: 1.3; }
+      body [class~="text-[8px]"] { font-size: 0.75rem; }
+      body { overflow-wrap: break-word; }
+
+      /* --- Tap targets: at least 44 x 44px --- */
+      button, select, input:not([type="file"]), label:has(> input[type="file"]), [data-select-veh] {
+        min-width: 44px;
+        min-height: 44px;
+      }
+      [data-select-veh] { flex: 1 1 0%; }
+      /* Short action buttons beside text keep their label on one line */
+      #btn-toggle-sound, #btn-nav-stop, #btn-modal-verify-tap,
+      [data-dl-arch], [data-restore], [data-del-veh], [data-del-doc] { flex-shrink: 0; white-space: nowrap; }
+      [id^="btn-close-"] { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      body .pcolor-pick { width: 44px; height: 44px; }
+      body .leaflet-touch .leaflet-bar a, body .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
+      /* Map pins keep their size but respond to taps in a 44px area */
+      .leaflet-marker-icon::before { content: ''; position: absolute; inset: -8px; }
+
+      /* --- Header: pinned title bar, then counters and filters that scroll away --- */
+      #app-header, #app-header-row { display: contents; }
+      #app-brand {
+        position: sticky; top: 0; z-index: 30;
+        padding: 0.5rem 0.75rem;
+        background: #090d14;
+        border-bottom: 1px solid #1f2937;
+      }
+      #app-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 0.75rem 0.75rem 0; }
+      #platform-chips { margin: 0; padding: 0.5rem 0.75rem; border-bottom: 1px solid #1f2937; }
+      body #platform-chips button { padding-inline: 0.875rem; }
+
+      /* --- Navigation: collapses into a menu under the title bar --- */
+      .menu-toggle {
+        display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0;
+        margin-left: auto; padding: 0 0.75rem;
+        border: 1px solid #1f2937; border-radius: 0.75rem;
+        background: #111827; color: #fbbf24;
+        font-size: 1rem; font-weight: 700;
+      }
+      .menu-toggle .icon-close, .menu-toggle[aria-expanded="true"] .icon-open { display: none; }
+      .menu-toggle[aria-expanded="true"] .icon-close { display: block; }
+      #app-nav {
+        display: none;
+        top: 61px; bottom: auto;
+        max-height: calc(100vh - 61px); max-height: calc(100dvh - 61px);
+        overflow-y: auto;
+        padding: 0.5rem 0.75rem 0.75rem;
+        background: #090d14;
+        border-top: 0; border-bottom: 1px solid #1f2937;
+        box-shadow: 0 24px 40px rgba(0, 0, 0, 0.6);
+      }
+      #app-nav.is-open { display: block; }
+      #app-nav > div { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+      #app-nav .nav-btn {
+        flex-direction: row; gap: 0.625rem;
+        min-height: 52px; padding: 0 0.875rem;
+        background: #111827; border: 1px solid #1f2937;
+      }
+      #app-nav .nav-btn[aria-current="page"] { border-color: #f59e0b; }
+      main { padding-bottom: max(env(safe-area-inset-bottom), 1.5rem) !important; }
+
+      /* --- Rows and grids that no longer fit side by side --- */
+      body .m-wrap { flex-wrap: wrap; row-gap: 0.375rem; }
+      body .m-stack { flex-direction: column; align-items: stretch; }
+      body .m-one-col { grid-template-columns: minmax(0, 1fr); }
+      body .m-full { white-space: normal; overflow: visible; }
+      #tab-scan .grid-cols-3 > button { padding-inline: 0.25rem; }
+      input, select { min-width: 0; max-width: 100%; }
+      #toast { width: max-content; max-width: calc(100vw - 1.5rem); white-space: normal; text-align: center; }
+
+      /* --- Dialogs stay inside the visible screen and scroll within it --- */
+      [id$="-modal"] > div {
+        max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem);
+        overflow-y: auto; overscroll-behavior: contain;
+      }
+
+      /* --- Images and map --- */
+      #modal-pod-preview { max-height: 50vh; object-fit: contain; background: #111827; }
+    }
+    /* Narrowest phones: drop the decorative badge so the title bar never collides */
+    @media (max-width: 359.98px) {
+      #app-badge { display: none; }
+    }
+    /* Phone held sideways: let the map fit under the title bar */
+    @media (max-height: 500px) and (pointer: coarse) {
+      #map-frame { min-height: 220px !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col max-w-2xl mx-auto relative">
+
+  <!-- TOP STATUS BAR -->
+  <header id="app-header" class="sticky top-0 z-30 bg-obsidian/95 backdrop-blur border-b border-slateborder px-3 pt-2.5 pb-2 space-y-2">
+    <div id="app-header-row" class="flex items-center justify-between gap-2">
+      <div id="app-brand" class="flex items-center gap-2 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
+          <i data-lucide="package-check" class="w-5 h-5 text-amber-400"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-sm font-extrabold tracking-tight text-white">DIAD-X</h1>
+            <span id="app-badge" class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 m-caption text-[9px] font-mono font-bold text-amber-300">UNIFIED</span>
+          </div>
+          <p class="m-caption text-[10px] font-mono text-slate-400 truncate">BKLYN-ZONE • SYNCED</p>
+        </div>
+        <!-- Small screens only: opens the navigation menu -->
+        <button id="btn-menu" type="button" class="menu-toggle" aria-expanded="false" aria-controls="app-nav">
+          <span class="sr-only">Menu, current section:</span>
+          <span id="menu-current">Route</span>
+          <i data-lucide="menu" class="icon-open w-5 h-5"></i>
+          <i data-lucide="x" class="icon-close w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- KPI SQUARES -->
+      <div id="app-kpis" class="flex items-center gap-1.5 shrink-0">
+        <div class="px-2 py-1 rounded-lg bg-slatepanel border border-slateborder text-center min-w-[44px]">
+          <div class="text-[8px] font-mono font-bold text-slate-400 leading-none">TOTAL</div>
+          <div id="kpi-total" class="text-xs font-extrabold text-white mt-0.5">0</div>
+        </div>
+        <div class="px-2 py-1 rounded-lg bg-slatepanel border border-slateborder text-center min-w-[44px]">
+          <div class="text-[8px] font-mono font-bold text-emerald-400 leading-none">DONE</div>
+          <div id="kpi-done" class="text-xs font-extrabold text-emerald-400 mt-0.5">0</div>
+        </div>
+        <div class="px-2 py-1 rounded-lg bg-slatepanel border border-slateborder text-center min-w-[44px]">
+          <div class="text-[8px] font-mono font-bold text-amber-400 leading-none">LEFT</div>
+          <div id="kpi-left" class="text-xs font-extrabold text-amber-400 mt-0.5">0</div>
+        </div>
+        <button id="btn-open-car-view" type="button" class="px-2 py-1 rounded-lg bg-sky-500/15 border border-sky-500/40 text-center min-w-[44px] active:scale-95 transition">
+          <div class="text-[8px] font-mono font-bold text-sky-300 leading-none">CAR</div>
+          <div class="text-xs font-extrabold text-sky-300 mt-0.5 flex items-center justify-center gap-0.5">
+            <i data-lucide="car" class="w-3 h-3"></i>
+            <span id="kpi-loaded">0</span>
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <!-- PLATFORM FILTER CHIPS -->
+    <div id="platform-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-1 p-3 pb-24 space-y-3">
+
+    <!-- TAB 1: ROUTE LIST -->
+    <section id="tab-route" class="space-y-3">
+      <div class="flex gap-2">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input id="route-search" type="text" placeholder="Search address, tracking #, notes..." class="w-full bg-slatepanel border border-slateborder rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400" />
+        </div>
+        <button id="btn-route-optimize" type="button" class="px-3 py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shrink-0 active:scale-95 transition">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+          OPTIMIZE
+        </button>
+      </div>
+      <div id="route-list" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB 2: LIVE MAP & IN-APP GPS -->
+    <section id="tab-map" class="hidden space-y-2.5">
+      <div class="flex gap-2">
+        <button id="btn-map-fit" type="button" class="flex-1 py-2 rounded-xl bg-slatepanel border border-slateborder text-xs font-bold text-white flex items-center justify-center gap-1.5 active:scale-95 transition">
+          <i data-lucide="maximize-2" class="w-3.5 h-3.5 text-slate-400"></i> Fit All
+        </button>
+        <button id="btn-map-optimize" type="button" class="flex-1 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition">
+          <i data-lucide="route" class="w-3.5 h-3.5"></i> OPTIMIZE
+        </button>
+      </div>
+
+      <!-- In-App GPS Navigation HUD -->
+      <div id="nav-hud" class="hidden p-3 rounded-xl bg-sky-500/15 border border-sky-500/40 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="m-caption text-[10px] font-mono font-bold text-sky-300 flex items-center gap-1">
+              <i data-lucide="navigation" class="w-3 h-3"></i>
+              IN-APP GPS ACTIVE
+            </div>
+            <div id="nav-hud-addr" class="m-full text-sm font-extrabold text-white truncate"></div>
+            <div id="nav-hud-meta" class="text-[11px] font-mono text-sky-200 mt-0.5">Calculating...</div>
+          </div>
+          <button id="btn-nav-stop" type="button" class="px-2 py-1 rounded-lg bg-slatepanel border border-slateborder text-[10px] font-bold text-slate-300">End</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-nav-center" type="button" class="flex-1 py-1.5 rounded-lg bg-slatepanel border border-slateborder text-xs font-bold text-white flex items-center justify-center gap-1">
+            <i data-lucide="crosshair" class="w-3.5 h-3.5 text-sky-400"></i> Center
+          </button>
+          <button id="btn-nav-arrived" type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1">
+            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Arrived • POD
+          </button>
+        </div>
+      </div>
+
+      <div id="map-frame" class="rounded-2xl overflow-hidden border border-slateborder relative" style="height: 58vh; min-height: 360px;">
+        <div id="leaflet-map" class="w-full h-full z-10"></div>
+      </div>
+      <p class="text-center text-[11px] font-mono text-slate-400">Tap any numbered pin to inspect address & open Proof of Delivery</p>
+    </section>
+
+    <!-- TAB 3: SCAN & LOAD -->
+    <section id="tab-scan" class="hidden space-y-3">
+      <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder space-y-3">
+        <div class="m-wrap flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-extrabold text-white">Universal Package Scanner</h2>
+            <p class="text-[11px] text-slate-400">Barcode, QR, Hardware Laser, or OCR Shipping Label</p>
+          </div>
+          <span id="scan-vehicle-badge" class="m-caption px-2 py-1 rounded-lg bg-sky-500/15 border border-sky-500/40 text-[10px] font-mono font-bold text-sky-300">Cargo Van</span>
+        </div>
+
+        <!-- Camera Preview -->
+        <div id="camera-wrap" class="hidden relative rounded-xl overflow-hidden border border-amber-500/40 bg-black">
+          <video id="camera-video" autoplay playsinline muted class="w-full h-52 object-cover"></video>
+          <button id="btn-close-camera" type="button" class="absolute top-2 right-2 p-1.5 rounded-lg bg-black/70 text-white border border-slate-600">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Scanner Action Buttons -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-toggle-camera" type="button" class="py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
+            <i data-lucide="camera" class="w-4 h-4"></i>
+            Live Camera Scan
+          </button>
+          <label class="py-2.5 rounded-xl bg-slatepanel hover:bg-slate-800 border border-slateborder text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition">
+            <i data-lucide="scan-text" class="w-4 h-4 text-sky-400"></i>
+            Read Label (OCR)
+            <input id="ocr-file-input" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+        </div>
+
+        <!-- Manual / Laser Form -->
+        <form id="scan-form" class="space-y-2.5 pt-1 border-t border-slateborder">
+          <div class="m-one-col grid grid-cols-2 gap-2">
+            <div>
+              <label class="m-caption block text-[10px] font-mono font-bold text-slate-400 mb-1">TRACKING / BARCODE</label>
+              <input id="scan-barcode" type="text" placeholder="Scan or type barcode..." class="w-full bg-obsidian border border-slateborder rounded-xl px-3 py-2 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400" required />
+            </div>
+            <div>
+              <label class="m-caption block text-[10px] font-mono font-bold text-slate-400 mb-1">PLATFORM</label>
+              <select id="scan-platform" class="w-full bg-obsidian border border-slateborder rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none focus:border-amber-400"></select>
+            </div>
+          </div>
+          <div>
+            <label class="m-caption block text-[10px] font-mono font-bold text-slate-400 mb-1">STREET ADDRESS & APT</label>
+            <input id="scan-address" type="text" placeholder="e.g. 412 Knickerbocker Ave, Apt 3B" class="w-full bg-obsidian border border-slateborder rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400" required />
+          </div>
+          <div class="m-one-col grid grid-cols-2 gap-2">
+            <div>
+              <label class="m-caption block text-[10px] font-mono font-bold text-slate-400 mb-1">NEIGHBORHOOD</label>
+              <select id="scan-neighborhood" class="w-full bg-obsidian border border-slateborder rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none focus:border-amber-400">
+                <option value="Williamsburg">Williamsburg</option>
+                <option value="Bushwick">Bushwick</option>
+                <option value="Bed-Stuy">Bed-Stuy</option>
+                <option value="Greenpoint">Greenpoint</option>
+                <option value="Park Slope">Park Slope</option>
+                <option value="Crown Heights">Crown Heights</option>
+                <option value="Flatbush">Flatbush</option>
+                <option value="Downtown Brooklyn">Downtown Brooklyn</option>
+                <option value="Sunset Park">Sunset Park</option>
+                <option value="Bay Ridge">Bay Ridge</option>
+              </select>
+            </div>
+            <div>
+              <label class="m-caption block text-[10px] font-mono font-bold text-slate-400 mb-1">RECIPIENT / NOTES</label>
+              <input id="scan-notes" type="text" placeholder="Optional notes..." class="w-full bg-obsidian border border-slateborder rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400" />
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            Add Package to Unified Route
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 4: RETURNS / EXCEPTIONS -->
+    <section id="tab-returns" class="hidden space-y-3">
+      <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder">
+        <h2 class="text-sm font-extrabold text-white">Exceptions & Clerk Returns</h2>
+        <p class="text-[11px] text-slate-400">Stops marked undeliverable or awaiting return to station.</p>
+      </div>
+      <div id="returns-list" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 5: SUMMARY, ARCHIVE & ANTI-FRAUD POD DB -->
+    <section id="tab-summary" class="hidden space-y-3">
+      <div id="summary-stats" class="grid grid-cols-2 gap-2.5"></div>
+
+      <!-- EOD Driver Route Archive -->
+      <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder space-y-2.5">
+        <div class="m-stack flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <i data-lucide="archive" class="w-4 h-4 text-amber-400"></i>
+              Driver Route Archive (EOD Files)
+            </h3>
+            <p class="text-[10px] text-slate-400">Saves route, customer info, GPS trail, time logs & PODs.</p>
+          </div>
+          <button id="btn-export-eod" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-[11px] font-extrabold active:scale-95 transition shrink-0">
+            Archive & Export
+          </button>
+        </div>
+        <div id="archive-list" class="space-y-1.5 max-h-48 overflow-y-auto no-scrollbar"></div>
+      </div>
+
+      <!-- Verified POD Photo DB (Anti-Fraud) -->
+      <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder space-y-2.5">
+        <div class="m-stack flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-extrabold text-white flex items-center gap-1.5">
+              <i data-lucide="shield-check" class="w-4 h-4 text-sky-400"></i>
+              Verified POD Photo DB (Anti-Fraud)
+            </h3>
+            <p class="text-[10px] text-slate-400">Address-indexed door photos to defend against INR claims.</p>
+          </div>
+          <button id="btn-export-pod-db" type="button" class="px-3 py-1.5 rounded-xl bg-sky-500/20 border border-sky-500/40 text-sky-300 text-[11px] font-bold active:scale-95 transition shrink-0">
+            Export DB
+          </button>
+        </div>
+        <div id="pod-db-list" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+      </div>
+
+      <button id="btn-reset-demo" type="button" class="w-full py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold active:scale-95 transition">
+        Clear Route & Start Fresh Shift
+      </button>
+    </section>
+
+    <!-- TAB 6: DRIVER ACCOUNT & TIMEKEEPING -->
+    <section id="tab-driver" class="hidden space-y-3">
+      <div class="flex bg-slatepanel p-1 rounded-xl border border-slateborder">
+        <button id="subtab-profile" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition">Profile</button>
+        <button id="subtab-time" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-400 transition">Timekeeping</button>
+      </div>
+      <div id="driver-profile-view" class="space-y-3"></div>
+      <div id="driver-time-view" class="hidden space-y-3"></div>
+    </section>
+  </main>
+
+  <!-- BOTTOM NAVIGATION (6 TABS) -->
+  <nav id="app-nav" aria-label="Main" class="fixed bottom-0 inset-x-0 z-40 max-w-2xl mx-auto bg-obsidian/95 backdrop-blur border-t border-slateborder px-1 pt-1.5 safe-pb">
+    <div class="grid grid-cols-6 gap-1">
+      <button data-tab="route" aria-current="page" class="nav-btn py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-amber-400">
+        <i data-lucide="list-ordered" class="w-5 h-5"></i>
+        <span class="text-[9px] font-bold tracking-wide">ROUTE</span>
+      </button>
+      <button data-tab="map" class="nav-btn py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
+        <i data-lucide="map" class="w-5 h-5"></i>
+        <span class="text-[9px] font-bold tracking-wide">MAP</span>
+      </button>
+      <button data-tab="scan" class="nav-btn py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
+        <i data-lucide="scan-barcode" class="w-5 h-5"></i>
+        <span class="text-[9px] font-bold tracking-wide">SCAN</span>
+      </button>
+      <button data-tab="returns" class="nav-btn py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
+        <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
+        <span class="text-[9px] font-bold tracking-wide">RETURNS</span>
+      </button>
+      <button data-tab="summary" class="nav-btn py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
+        <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+        <span class="text-[9px] font-bold tracking-wide">SUMMARY</span>
+      </button>
+      <button data-tab="driver" class="nav-btn py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-slate-400">
+        <i data-lucide="user-circle" class="w-5 h-5"></i>
+        <span class="text-[9px] font-bold tracking-wide">DRIVER</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MODAL: STOP PROOF OF DELIVERY (POD) + DRIVER INTEL -->
+  <div id="stop-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-2">
+    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto no-scrollbar rounded-2xl bg-slatepanel border border-slateborder p-4 space-y-3">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="m-wrap flex items-center gap-1.5">
+            <span id="modal-stop-num" class="m-caption px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-mono font-bold">#1</span>
+            <span id="modal-plat-badge" class="m-caption px-2 py-0.5 rounded text-[10px] font-bold">UPS</span>
+            <span id="modal-load-badge" class="m-caption hidden px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-mono font-bold"></span>
+          </div>
+          <h3 id="modal-address" class="text-base font-extrabold text-white mt-1 leading-tight"></h3>
+          <p id="modal-notes" class="text-xs text-slate-400 mt-0.5"></p>
+        </div>
+        <button id="btn-close-stop-modal" type="button" class="p-1.5 rounded-lg bg-obsidian border border-slateborder text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <button id="modal-nav-btn" type="button" class="w-full py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 text-xs font-extrabold flex items-center justify-center gap-1.5 active:scale-95 transition">
+        <i data-lucide="navigation" class="w-4 h-4"></i>
+        Navigate In-App (GPS)
+      </button>
+
+      <!-- 1. Scan-to-Verify Package(s) -->
+      <div class="p-3 rounded-xl bg-obsidian border border-slateborder space-y-2">
+        <div class="m-wrap flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wide text-slate-300">1. Scan-to-Verify Package(s)</span>
+          <span id="modal-verify-status" class="m-caption text-[10px] font-mono text-amber-400">0/1 Verified</span>
+        </div>
+        <div id="modal-packages-list" class="space-y-1"></div>
+        <div class="flex gap-1.5">
+          <input id="modal-verify-input" type="text" placeholder="Scan or paste tracking #..." class="flex-1 bg-slatepanel border border-slateborder rounded-lg px-2.5 py-1.5 text-xs font-mono text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400" />
+          <button id="btn-modal-verify-tap" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold">Verify All</button>
+        </div>
+      </div>
+
+      <!-- 2. POD Photo + Anti-Fraud Door Match -->
+      <div class="p-3 rounded-xl bg-obsidian border border-slateborder space-y-2">
+        <div class="m-wrap flex items-center justify-between">
+          <span class="text-[11px] font-extrabold uppercase tracking-wide text-slate-300">2. Proof of Delivery Photo</span>
+          <label class="px-2.5 py-1 rounded-lg bg-slatepanel border border-slateborder text-[10px] font-bold text-white cursor-pointer flex items-center gap-1">
+            <i data-lucide="camera" class="w-3.5 h-3.5 text-amber-400"></i>
+            Take Photo
+            <input id="modal-pod-file" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+        </div>
+        <img id="modal-pod-preview" class="hidden w-full max-h-40 object-cover rounded-xl border border-slateborder" alt="POD Preview" />
+        <!-- Previous Verified Door Photos (Anti-Fraud Match) -->
+        <div id="modal-prev-pod-box" class="hidden p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-2">
+          <div class="flex items-center justify-between m-caption m-wrap text-[10px] font-mono font-bold text-sky-300">
+            <span class="inline-flex items-center gap-1"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>PREVIOUS VERIFIED DOOR PHOTO</span>
+            <span id="modal-prev-pod-count">1 match</span>
+          </div>
+          <div id="modal-prev-pod-strip" class="flex gap-2 overflow-x-auto no-scrollbar"></div>
+        </div>
+      </div>
+
+      <!-- 3. Driver Intel / Shared Address Notes -->
+      <div class="p-3 rounded-xl bg-obsidian border border-slateborder space-y-2.5">
+        <div class="m-wrap flex items-center justify-between gap-2">
+          <span class="text-[11px] font-extrabold uppercase tracking-wide text-amber-400 flex items-center gap-1.5">
+            <i data-lucide="info" class="w-3.5 h-3.5"></i>
+            Driver Intel (Shared for Future Stops)
+          </span>
+          <span id="modal-intel-status" class="m-caption text-[10px] font-mono text-slate-500">Address DB</span>
+        </div>
+        <div id="modal-intel-tags" class="flex flex-wrap gap-1.5"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="modal-intel-gate" type="text" placeholder="Gate / Door Code (e.g. #4412)" class="bg-slatepanel border border-slateborder rounded-lg px-2.5 py-2 text-xs text-white font-mono placeholder:text-slate-500 focus:outline-none focus:border-amber-400" />
+          <input id="modal-intel-notes" type="text" placeholder="Extra info (buzzer broken, dog in yard, stairs...)" class="sm:col-span-2 bg-slatepanel border border-slateborder rounded-lg px-2.5 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400" />
+        </div>
+        <button id="btn-save-stop-intel" type="button" class="w-full py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95 transition">
+          <i data-lucide="save" class="w-3.5 h-3.5"></i>
+          Save Address Intel for All Drivers
+        </button>
+      </div>
+
+      <!-- 4. Release Type & Complete / Exception -->
+      <div class="m-one-col grid grid-cols-2 gap-2">
+        <select id="modal-release-type" class="bg-obsidian border border-slateborder rounded-xl px-3 py-2 text-xs font-bold text-white">
+          <option value="Front Door">Front Door</option>
+          <option value="Porch / Lobby">Porch / Lobby</option>
+          <option value="Mailroom">Mailroom</option>
+          <option value="Handed to Customer">Handed to Customer</option>
+          <option value="Side / Back Door">Side / Back Door</option>
+        </select>
+        <button id="btn-modal-exception" type="button" class="py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold active:scale-95 transition">
+          Mark Exception
+        </button>
+      </div>
+
+      <button id="btn-modal-complete" type="button" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 active:scale-95 transition">
+        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+        Complete Delivery
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD CUSTOM PLATFORM -->
+  <div id="platform-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-slatepanel border border-slateborder p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-white">Add Custom Platform / Route</h3>
+        <button id="btn-close-platform-modal" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <input id="custom-plat-name" type="text" placeholder="Platform name (e.g. Amazon Flex, FedEx)" class="w-full bg-obsidian border border-slateborder rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
+      <div class="m-wrap flex gap-2">
+        <button type="button" data-pcolor="#ef4444" class="pcolor-pick w-7 h-7 rounded-full bg-red-500 border-2 border-white"></button>
+        <button type="button" data-pcolor="#f59e0b" class="pcolor-pick w-7 h-7 rounded-full bg-amber-500 border-2 border-transparent"></button>
+        <button type="button" data-pcolor="#14b8a6" class="pcolor-pick w-7 h-7 rounded-full bg-teal-500 border-2 border-transparent"></button>
+        <button type="button" data-pcolor="#0ea5e9" class="pcolor-pick w-7 h-7 rounded-full bg-sky-500 border-2 border-transparent"></button>
+        <button type="button" data-pcolor="#a855f7" class="pcolor-pick w-7 h-7 rounded-full bg-purple-500 border-2 border-transparent"></button>
+        <button type="button" data-pcolor="#ec4899" class="pcolor-pick w-7 h-7 rounded-full bg-pink-500 border-2 border-transparent"></button>
+      </div>
+      <button id="btn-save-platform" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">Create Platform</button>
+    </div>
+  </div>
+
+  <!-- MODAL: VEHICLE LOAD PLACEMENT (After Scan) -->
+  <div id="load-placement-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slatepanel border border-slateborder p-4 space-y-3">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-extrabold text-white">Where did you load this package?</h3>
+          <p id="load-placement-sub" class="text-[11px] font-mono text-sky-300 mt-0.5"></p>
+        </div>
+        <button id="btn-close-load-modal" type="button" class="p-1 rounded-lg text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="m-wrap flex items-center gap-2">
+        <span class="m-caption text-[10px] font-mono font-bold text-slate-400">LEVEL:</span>
+        <button id="btn-pos-seat" type="button" class="px-3 py-1 rounded-lg bg-sky-500 text-slate-950 text-[11px] font-bold">On Seat / Shelf</button>
+        <button id="btn-pos-floor" type="button" class="px-3 py-1 rounded-lg bg-obsidian border border-slateborder text-slate-300 text-[11px] font-bold">On Floor</button>
+      </div>
+      <div id="load-zones-grid" class="m-one-col grid grid-cols-2 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: VEHICLE LOAD LAYOUT (Top CAR Square) -->
+  <div id="car-view-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar rounded-2xl bg-slatepanel border border-slateborder p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-extrabold text-white">Vehicle Load Layout</h3>
+          <p id="car-view-vehicle" class="text-[11px] font-mono text-sky-300">Cargo Van</p>
+        </div>
+        <button id="btn-close-car-view" type="button" class="p-1.5 rounded-lg bg-obsidian border border-slateborder text-slate-300"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="car-view-zones" class="m-one-col grid grid-cols-2 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: VEHICLES & DOCUMENTS MANAGER -->
+  <div id="vehicle-docs-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="w-full max-w-lg max-h-[88vh] overflow-y-auto no-scrollbar rounded-2xl bg-slatepanel border border-slateborder p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-extrabold text-white">Manage Vehicles & Documents</h3>
+        <button id="btn-close-vdocs" type="button" class="p-1.5 rounded-lg bg-obsidian border border-slateborder text-slate-300"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="flex bg-obsidian p-1 rounded-xl border border-slateborder">
+        <button id="vdocs-tab-vehicles" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950">Vehicles</button>
+        <button id="vdocs-tab-docs" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-400">Documents</button>
+      </div>
+      <div id="vdocs-vehicles-pane" class="space-y-2.5"></div>
+      <div id="vdocs-docs-pane" class="hidden space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-slate-900 border border-amber-500/50 text-white text-xs font-bold shadow-2xl whitespace-nowrap"></div>
+
+  <script>
+    // =====================================================
+    // CONSTANTS & STORAGE KEYS
+    // =====================================================
+    const MANIFEST_STORAGE_KEY = 'diad_unified_manifest_v2';
+    const CUSTOM_PLATS_KEY = 'diad_custom_platforms_v1';
+    const DRIVER_STORAGE_KEY = 'diad_driver_profile_v1';
+    const TIMEKEEP_STORAGE_KEY = 'diad_timekeep_v1';
+    const ARCHIVE_STORAGE_KEY = 'diad_driver_route_archive_v1';
+    const POD_DB_STORAGE_KEY = 'diad_pod_photo_db_v1';
+    const STOP_INTEL_STORAGE_KEY = 'diad_stop_intel_db_v1';
+
+    const STOP_INTEL_TAGS = [
+      { id: 'gate_code', label: 'Gate Code', icon: '🔐' },
+      { id: 'dogs', label: 'Dogs', icon: '🐕' },
+      { id: 'num_missing', label: '# Missing', icon: '❓' },
+      { id: 'elderly', label: 'Elderly Resident', icon: '👴' },
+      { id: 'buzzer_ok', label: 'Buzzer Working', icon: '🔔' },
+      { id: 'buzzer_broken', label: 'Buzzer Broken', icon: '🚫' },
+      { id: 'elevator', label: 'Elevator', icon: '🛗' },
+      { id: 'no_elevator', label: 'No Elevator / Stairs', icon: '🪜' },
+      { id: 'call_arrival', label: 'Call on Arrival', icon: '📞' },
+      { id: 'side_door', label: 'Side / Back Door', icon: '🚪' }
+    ];
+
+    const DEFAULT_PLATFORMS = [
+      { id: 'dashlink', name: 'DashLink', hex: '#ef4444' },
+      { id: 'ups', name: 'UPS', hex: '#f59e0b' },
+      { id: 'roadie', name: 'Roadie', hex: '#14b8a6' },
+      { id: 'spark', name: 'Spark', hex: '#0ea5e9' }
+    ];
+
+    const BROOKLYN_COORDS = {
+      'Williamsburg': [40.7081, -73.9571],
+      'Bushwick': [40.6944, -73.9213],
+      'Bed-Stuy': [40.6872, -73.9418],
+      'Greenpoint': [40.7282, -73.9507],
+      'Park Slope': [40.6710, -73.9814],
+      'Crown Heights': [40.6694, -73.9422],
+      'Flatbush': [40.6409, -73.9624],
+      'Downtown Brooklyn': [40.6960, -73.9845],
+      'Sunset Park': [40.6455, -74.0124],
+      'Bay Ridge': [40.6261, -74.0322]
+    };
+
+    const VEHICLE_ZONES = {
+      'Sedan / Car': ['Front Passenger', 'Rear Left', 'Rear Center', 'Rear Right', 'Trunk'],
+      'SUV / Crossover': ['Front Passenger', 'Rear Left', 'Rear Right', 'Cargo Area Left', 'Cargo Area Right'],
+      'Cargo / Sprinter Van': ['Cab Passenger', 'Driver Shelf Front', 'Driver Shelf Rear', 'Pass Shelf Front', 'Pass Shelf Rear', 'Center Floor'],
+      'Box Truck': ['Cab Passenger', 'Left Rack Front', 'Left Rack Mid', 'Right Rack Front', 'Right Rack Mid', 'Tailgate Zone'],
+      'Pickup Truck': ['Front Passenger', 'Rear Cab', 'Bed Front', 'Bed Rear'],
+      'E-Bike / Cargo Bike': ['Front Basket', 'Insulated Backpack', 'Rear Rack Left', 'Rear Rack Right']
+    };
+
+    // =====================================================
+    // APP STATE
+    // =====================================================
+    let platforms = [];
+    let state = {
+      stops: [],
+      filterPlatform: 'all',
+      activeStopId: null,
+      selectedStopId: null,
+      pendingLoadStopId: null,
+      loadLevel: 'Seat / Shelf',
+      driver: null
+    };
+    let timeState = { status: 'off', shiftStart: null, breakStart: null, totalBreakMs: 0, logs: [] };
+    let routeArchives = [];
+    let podPhotoDb = {};
+    let stopIntelDb = {};
+    let gpsBreadcrumbs = [];
+    let modalIntelSelectedTags = new Set();
+    let customPlatColor = '#ef4444';
+
+    // Map / GPS
+    let mapInstance = null;
+    let mapMarkersLayer = null;
+    let mapLineLayer = null;
+    let navLineLayer = null;
+    let driverMarker = null;
+    let navTargetStopId = null;
+    let driverPos = { lat: 40.6960, lng: -73.9845 };
+    let gpsWatchId = null;
+
+    // Camera
+    let cameraStream = null;
+    let cameraScanTimer = null;
+
+    // =====================================================
+    // HELPERS
+    // =====================================================
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    function normalizeAddressKey(addr) {
+      return (addr || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 64);
+    }
+
+    function playScanBeep(type = 'success') {
+      if (state.driver && state.driver.soundOnScan === false) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        if (type === 'success') {
+          osc.frequency.setValueAtTime(880, ctx.currentTime);
+          osc.frequency.setValueAtTime(1320, ctx.currentTime + 0.06);
+          gain.gain.setValueAtTime(0.15, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.16);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.17);
+        } else {
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, ctx.currentTime);
+          gain.gain.setValueAtTime(0.12, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.23);
+        }
+      } catch (e) {}
+    }
+
+    function getPlatform(id) {
+      return platforms.find(p => p.id === id) || platforms[0] || { id: 'ups', name: 'UPS', hex: '#f59e0b' };
+    }
+
+    function loadPlatforms() {
+      let custom = [];
+      try { custom = JSON.parse(localStorage.getItem(CUSTOM_PLATS_KEY) || '[]'); } catch (e) {}
+      platforms = [...DEFAULT_PLATFORMS, ...(Array.isArray(custom) ? custom : [])];
+    }
+
+    function saveCustomPlatform(plat) {
+      let custom = [];
+      try { custom = JSON.parse(localStorage.getItem(CUSTOM_PLATS_KEY) || '[]'); } catch (e) {}
+      custom.push(plat);
+      localStorage.setItem(CUSTOM_PLATS_KEY, JSON.stringify(custom));
+      platforms.push(plat);
+    }
+
+    function loadDriver() {
+      const def = {
+        name: 'Alex Rivera',
+        workerId: 'DRV-4821',
+        phone: '(718) 555-0194',
+        email: 'alex.rivera@diadx.local',
+        shiftStatus: 'On Duty',
+        vehicleType: 'Cargo / Sprinter Van',
+        navApp: 'Google Maps',
+        soundOnScan: true,
+        vehicles: [
+          { id: 'v1', type: 'Cargo / Sprinter Van', model: '2023 Ford Transit', plate: 'KGY-4921', active: true }
+        ],
+        documents: []
+      };
+      try {
+        const saved = JSON.parse(localStorage.getItem(DRIVER_STORAGE_KEY) || 'null');
+        state.driver = saved ? { ...def, ...saved } : def;
+      } catch (e) { state.driver = def; }
+      if (!Array.isArray(state.driver.vehicles) || !state.driver.vehicles.length) {
+        state.driver.vehicles = def.vehicles;
+      }
+      if (!Array.isArray(state.driver.documents)) state.driver.documents = [];
+    }
+
+    function saveDriver() {
+      try { localStorage.setItem(DRIVER_STORAGE_KEY, JSON.stringify(state.driver)); } catch (e) {}
+    }
+
+    function loadTimeState() {
+      try {
+        const s = JSON.parse(localStorage.getItem(TIMEKEEP_STORAGE_KEY) || 'null');
+        if (s) timeState = { ...timeState, ...s };
+      } catch (e) {}
+    }
+    function saveTimeState() {
+      try { localStorage.setItem(TIMEKEEP_STORAGE_KEY, JSON.stringify(timeState)); } catch (e) {}
+    }
+
+    function loadArchives() {
+      try { routeArchives = JSON.parse(localStorage.getItem(ARCHIVE_STORAGE_KEY) || '[]'); } catch (e) { routeArchives = []; }
+    }
+    function saveArchives() {
+      try { localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(routeArchives)); } catch (e) {}
+    }
+
+    function loadPodDb() {
+      try { podPhotoDb = JSON.parse(localStorage.getItem(POD_DB_STORAGE_KEY) || '{}'); } catch (e) { podPhotoDb = {}; }
+    }
+    function savePodDb() {
+      try { localStorage.setItem(POD_DB_STORAGE_KEY, JSON.stringify(podPhotoDb)); } catch (e) {}
+    }
+
+    function loadStopIntelDb() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STOP_INTEL_STORAGE_KEY) || '{}');
+        stopIntelDb = (saved && typeof saved === 'object') ? saved : {};
+      } catch (e) { stopIntelDb = {}; }
+    }
+    function saveStopIntelDb() {
+      try { localStorage.setItem(STOP_INTEL_STORAGE_KEY, JSON.stringify(stopIntelDb)); } catch (e) {}
+    }
+
+    function loadState() {
+      loadPlatforms();
+      loadDriver();
+      loadTimeState();
+      loadArchives();
+      loadPodDb();
+      loadStopIntelDb();
+      try {
+        const saved = JSON.parse(localStorage.getItem(MANIFEST_STORAGE_KEY) || 'null');
+        state.stops = (saved && Array.isArray(saved.stops)) ? saved.stops : [];
+      } catch (e) {
+        state.stops = [];
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(MANIFEST_STORAGE_KEY, JSON.stringify({ stops: state.stops }));
+      } catch (e) {}
+    }
+
+    // =====================================================
+    // RENDERING: KPIs & PLATFORM CHIPS
+    // =====================================================
+    function renderHeader() {
+      const total = state.stops.length;
+      const done = state.stops.filter(s => s.status === 'delivered').length;
+      const left = state.stops.filter(s => s.status === 'pending').length;
+      const loaded = state.stops.filter(s => s.status === 'pending' && s.loadLocation).length;
+      document.getElementById('kpi-total').textContent = total;
+      document.getElementById('kpi-done').textContent = done;
+      document.getElementById('kpi-left').textContent = left;
+      document.getElementById('kpi-loaded').textContent = loaded;
+
+      const wrap = document.getElementById('platform-chips');
+      const allBtn = `<button data-filter="all" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 transition ${state.filterPlatform === 'all' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slatepanel text-slate-300 border-slateborder'}">All ${total}</button>`;
+      const platBtns = platforms.map(p => {
+        const count = state.stops.filter(s => s.platform === p.id).length;
+        const active = state.filterPlatform === p.id;
+        return `<button data-filter="${p.id}" class="px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 flex items-center gap-1.5 transition" style="border-color:${p.hex}${active ? '' : '66'}; background:${active ? p.hex : p.hex + '1f'}; color:${active ? '#090d14' : '#f8fafc'};">
+          <span class="w-1.5 h-1.5 rounded-full" style="background:${active ? '#090d14' : p.hex}"></span>
+          ${p.name} <span class="opacity-80 font-mono">${count}</span>
+        </button>`;
+      }).join('');
+      const addBtn = `<button id="btn-open-platform-modal" type="button" class="px-2.5 py-1 rounded-full text-[11px] font-bold border border-amber-500/40 bg-amber-500/15 text-amber-300 shrink-0">+</button>`;
+      wrap.innerHTML = allBtn + platBtns + addBtn;
+
+      wrap.querySelectorAll('[data-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.filterPlatform = btn.dataset.filter;
+          renderAll();
+        });
+      });
+      const openPlat = document.getElementById('btn-open-platform-modal');
+      if (openPlat) openPlat.addEventListener('click', () => {
+        document.getElementById('platform-modal').classList.remove('hidden');
+      });
+    }
+
+    // =====================================================
+    // RENDERING: ROUTE LIST
+    // =====================================================
+    function getStopIntelSummary(address) {
+      const intel = stopIntelDb[normalizeAddressKey(address)];
+      if (!intel) return '';
+      const parts = [];
+      if (intel.gateCode) parts.push(`🔐 ${intel.gateCode}`);
+      if (Array.isArray(intel.tags)) {
+        intel.tags.forEach(id => {
+          const found = STOP_INTEL_TAGS.find(t => t.id === id);
+          if (found) parts.push(`${found.icon} ${found.label}`);
+        });
+      }
+      if (intel.notes) parts.push(intel.notes);
+      return parts.join(' • ');
+    }
+
+    function renderRoute() {
+      const list = document.getElementById('route-list');
+      const q = (document.getElementById('route-search').value || '').toLowerCase().trim();
+      const filtered = state.stops.filter(s => {
+        if (state.filterPlatform !== 'all' && s.platform !== state.filterPlatform) return false;
+        if (!q) return true;
+        return s.address.toLowerCase().includes(q) ||
+          s.neighborhood.toLowerCase().includes(q) ||
+          (s.notes || '').toLowerCase().includes(q) ||
+          (s.packages || []).some(pk => (pk.barcode || '').toLowerCase().includes(q));
+      });
+      if (!filtered.length) {
+        list.innerHTML = `<div class="p-8 text-center rounded-2xl bg-slatepanel border border-slateborder space-y-1.5">
+          <div class="text-sm font-extrabold text-white">Ready for Your Shift</div>
+          <div class="text-xs text-slate-400">Open the <span class="text-amber-400 font-bold">Scan</span> tab to scan barcodes, QR codes, or read shipping labels with OCR.</div>
+        </div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map((s, idx) => {
+        const p = getPlatform(s.platform);
+        const isDone = s.status === 'delivered';
+        const isExc = s.status === 'exception';
+        const isSelected = state.selectedStopId === s.id;
+        const intelText = getStopIntelSummary(s.address);
+        return `
+          <div data-stop-id="${s.id}" style="--plat-accent:${p.hex}" class="stop-card p-3 rounded-2xl bg-slatepanel border cursor-pointer active:scale-[0.99] transition ${
+            isDone ? 'border-emerald-500/40 opacity-70' : isExc ? 'border-rose-500/40' : 'stop-card-pending'
+          } ${isSelected && !isDone ? 'stop-card-selected' : ''}">
+            <div class="flex items-start gap-2.5">
+              <div class="w-8 h-8 rounded-xl flex items-center justify-center font-mono font-extrabold text-xs shrink-0" style="background:${p.hex}26; color:${p.hex}; border:1px solid ${p.hex}55;">
+                ${idx + 1}
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="m-wrap flex items-center justify-between gap-2">
+                  <div class="m-wrap flex items-center gap-1.5 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded m-caption text-[9px] font-bold uppercase shrink-0" style="background:${p.hex}26; color:${p.hex};">${p.name}</span>
+                    <span class="text-[10px] font-mono text-slate-400 truncate m-full">${s.neighborhood}</span>
+                  </div>
+                  <span class="m-caption text-[10px] font-mono font-bold ${isDone ? 'text-emerald-400' : isExc ? 'text-rose-400' : 'text-slate-400'}">
+                    ${isDone ? 'DELIVERED' : isExc ? 'EXCEPTION' : s.packages.length + ' PKG'}
+                  </span>
+                </div>
+                <div class="text-sm font-bold text-white mt-1 leading-snug">${s.address}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                  ${s.loadLocation ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[10px] font-mono text-sky-300">📦 ${s.loadLocation}</span>` : ''}
+                  ${intelText ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-200 truncate m-full max-w-full">${intelText}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+
+      list.querySelectorAll('.stop-card').forEach(card => {
+        card.addEventListener('click', () => {
+          state.selectedStopId = card.dataset.stopId;
+          renderRoute();
+          openStopModal(card.dataset.stopId);
+        });
+      });
+    }
+
+    // =====================================================
+    // MODAL: STOP POD + DRIVER INTEL
+    // =====================================================
+    function renderModalIntelTags() {
+      const wrap = document.getElementById('modal-intel-tags');
+      if (!wrap) return;
+      wrap.innerHTML = STOP_INTEL_TAGS.map(tag => {
+        const active = modalIntelSelectedTags.has(tag.id);
+        return `<button type="button" data-intel-tag="${tag.id}" class="px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition active:scale-95 ${
+          active ? 'bg-amber-500/25 border-amber-400 text-amber-200' : 'bg-slatepanel border-slateborder text-slate-400 hover:text-white'
+        }">${tag.icon} ${tag.label}</button>`;
+      }).join('');
+    }
+
+    function applyStopIntelToModal(stop) {
+      if (!stop) return;
+      const intelKey = normalizeAddressKey(stop.address);
+      const intel = stopIntelDb[intelKey] || { tags: [], gateCode: '', notes: '' };
+      modalIntelSelectedTags = new Set(intel.tags || []);
+      renderModalIntelTags();
+      const gateEl = document.getElementById('modal-intel-gate');
+      const notesEl = document.getElementById('modal-intel-notes');
+      const statusEl = document.getElementById('modal-intel-status');
+      if (gateEl) gateEl.value = intel.gateCode || '';
+      if (notesEl) notesEl.value = intel.notes || '';
+      if (statusEl) {
+        statusEl.textContent = intel.updatedAt
+          ? `Updated ${new Date(intel.updatedAt).toLocaleDateString()} • ${intel.updatedBy || 'Driver'}`
+          : 'No intel yet';
+      }
+    }
+
+    function openStopModal(stopId) {
+      const stop = state.stops.find(s => s.id === stopId);
+      if (!stop) return;
+      state.activeStopId = stopId;
+      const p = getPlatform(stop.platform);
+      const idx = state.stops.indexOf(stop) + 1;
+
+      document.getElementById('modal-stop-num').textContent = `#${idx}`;
+      const platBadge = document.getElementById('modal-plat-badge');
+      platBadge.textContent = p.name;
+      platBadge.style.background = p.hex + '26';
+      platBadge.style.color = p.hex;
+
+      const loadBadge = document.getElementById('modal-load-badge');
+      if (stop.loadLocation) {
+        loadBadge.textContent = stop.loadLocation;
+        loadBadge.classList.remove('hidden');
+      } else {
+        loadBadge.classList.add('hidden');
+      }
+
+      document.getElementById('modal-address').textContent = stop.address;
+      document.getElementById('modal-notes').textContent = `${stop.neighborhood}${stop.notes ? ' • ' + stop.notes : ''}`;
+
+      // Packages verification
+      const verified = stop.packages.filter(pk => pk.verified).length;
+      document.getElementById('modal-verify-status').textContent = `${verified}/${stop.packages.length} Verified`;
+      document.getElementById('modal-packages-list').innerHTML = stop.packages.map(pk => `
+        <div class="m-wrap flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slatepanel border ${pk.verified ? 'border-emerald-500/40' : 'border-slateborder'} text-xs font-mono">
+          <span class="text-slate-200">${pk.barcode}</span>
+          <span class="${pk.verified ? 'text-emerald-400' : 'text-amber-400'} font-bold">${pk.verified ? 'VERIFIED' : 'PENDING'}</span>
+        </div>`).join('');
+
+      // POD photo preview
+      const preview = document.getElementById('modal-pod-preview');
+      if (stop.podPhoto) {
+        preview.src = stop.podPhoto;
+        preview.classList.remove('hidden');
+      } else {
+        preview.classList.add('hidden');
+      }
+
+      // Previous Verified Door Photos (Anti-Fraud)
+      const prevMatches = podPhotoDb[normalizeAddressKey(stop.address)] || [];
+      const prevBox = document.getElementById('modal-prev-pod-box');
+      if (prevMatches.length) {
+        prevBox.classList.remove('hidden');
+        document.getElementById('modal-prev-pod-count').textContent = `${prevMatches.length} match`;
+        document.getElementById('modal-prev-pod-strip').innerHTML = prevMatches.slice(0, 5).map(m =>
+          `<img src="${m.photo}" class="w-16 h-16 rounded-lg object-cover border border-sky-400/40 shrink-0" title="${new Date(m.timestamp).toLocaleDateString()}" />`
+        ).join('');
+      } else {
+        prevBox.classList.add('hidden');
+      }
+
+      applyStopIntelToModal(stop);
+      document.getElementById('stop-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    // =====================================================
+    // MAP & IN-APP GPS NAVIGATION
+    // =====================================================
+    function initMapIfNeeded() {
+      const el = document.getElementById('leaflet-map');
+      if (!el || mapInstance) return;
+      mapInstance = L.map(el, { zoomControl: true }).setView([40.682, -73.962], 12);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(mapInstance);
+      mapMarkersLayer = L.layerGroup().addTo(mapInstance);
+      mapLineLayer = L.layerGroup().addTo(mapInstance);
+      navLineLayer = L.layerGroup().addTo(mapInstance);
+      renderMapMarkers();
+    }
+
+    function renderMapMarkers() {
+      if (!mapInstance) return;
+      mapMarkersLayer.clearLayers();
+      mapLineLayer.clearLayers();
+      const pending = state.stops.filter(s => s.status === 'pending');
+      const coords = [];
+      pending.forEach((s, i) => {
+        const p = getPlatform(s.platform);
+        coords.push([s.lat, s.lng]);
+        const icon = L.divIcon({
+          className: '',
+          html: `<div style="width:28px;height:28px;border-radius:999px;background:${p.hex};color:#090d14;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;border:2px solid #090d14;box-shadow:0 2px 8px rgba(0,0,0,0.5);">${i + 1}</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const m = L.marker([s.lat, s.lng], { icon }).addTo(mapMarkersLayer);
+        m.on('click', () => openStopModal(s.id));
+      });
+      if (coords.length > 1) {
+        L.polyline(coords, { color: '#f59e0b', weight: 2.5, dashArray: '6,6', opacity: 0.7 }).addTo(mapLineLayer);
+      }
+      if (driverMarker) driverMarker.remove();
+      driverMarker = L.circleMarker([driverPos.lat, driverPos.lng], {
+        radius: 7, fillColor: '#38bdf8', color: '#fff', weight: 2, fillOpacity: 1
+      }).addTo(mapInstance);
+      drawActiveNavLine();
+    }
+
+    function drawActiveNavLine() {
+      if (!navLineLayer || !navTargetStopId) return;
+      navLineLayer.clearLayers();
+      const stop = state.stops.find(s => s.id === navTargetStopId);
+      if (!stop) return;
+      L.polyline([[driverPos.lat, driverPos.lng], [stop.lat, stop.lng]], {
+        color: '#38bdf8', weight: 4.5, opacity: 0.95
+      }).addTo(navLineLayer);
+      const distMi = Math.hypot((stop.lat - driverPos.lat) * 69, (stop.lng - driverPos.lng) * 52.5);
+      const etaMin = Math.max(1, Math.round(distMi * 3.5));
+      document.getElementById('nav-hud-meta').textContent = `${distMi.toFixed(1)} mi • ~${etaMin} min ETA`;
+    }
+
+    function startInAppNavigation(stopId) {
+      const stop = state.stops.find(s => s.id === stopId);
+      if (!stop) return;
+      navTargetStopId = stopId;
+      document.getElementById('stop-modal').classList.add('hidden');
+      switchTab('map');
+      initMapIfNeeded();
+      setTimeout(() => {
+        mapInstance.invalidateSize();
+        document.getElementById('nav-hud').classList.remove('hidden');
+        document.getElementById('nav-hud-addr').textContent = stop.address;
+        drawActiveNavLine();
+        mapInstance.fitBounds([[driverPos.lat, driverPos.lng], [stop.lat, stop.lng]], { padding: [50, 50] });
+      }, 150);
+
+      if (navigator.geolocation && gpsWatchId === null) {
+        gpsWatchId = navigator.geolocation.watchPosition(pos => {
+          driverPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (gpsBreadcrumbs.length < 500) {
+            gpsBreadcrumbs.push({ lat: driverPos.lat, lng: driverPos.lng, t: Date.now() });
+          }
+          renderMapMarkers();
+        }, () => {}, { enableHighAccuracy: true });
+      }
+    }
+
+    function optimizeRoute() {
+      const pending = state.stops.filter(s => s.status === 'pending');
+      const other = state.stops.filter(s => s.status !== 'pending');
+      if (pending.length < 2) return;
+      const ordered = [];
+      let cur = { lat: driverPos.lat, lng: driverPos.lng };
+      const pool = [...pending];
+      while (pool.length) {
+        let bestIdx = 0, bestD = Infinity;
+        pool.forEach((s, i) => {
+          const d = Math.hypot(s.lat - cur.lat, s.lng - cur.lng);
+          if (d < bestD) { bestD = d; bestIdx = i; }
+        });
+        const next = pool.splice(bestIdx, 1)[0];
+        ordered.push(next);
+        cur = next;
+      }
+      state.stops = [...ordered, ...other];
+      saveState();
+      renderAll();
+      showToast('Route optimized by nearest stop');
+    }
+
+    // =====================================================
+    // VEHICLE LOAD PLACEMENT & CAR VIEW
+    // =====================================================
+    function openLoadPlacementModal(stopId) {
+      const stop = state.stops.find(s => s.id === stopId);
+      if (!stop) return;
+      state.pendingLoadStopId = stopId;
+      const vType = state.driver.vehicleType || 'Cargo / Sprinter Van';
+      const zones = VEHICLE_ZONES[vType] || VEHICLE_ZONES['Cargo / Sprinter Van'];
+      document.getElementById('load-placement-sub').textContent = `${vType} • ${stop.address}`;
+      document.getElementById('load-zones-grid').innerHTML = zones.map(z =>
+        `<button type="button" data-zone="${z}" class="py-3 px-2 rounded-xl bg-obsidian hover:bg-sky-500/20 border border-slateborder hover:border-sky-400 text-xs font-bold text-white transition active:scale-95">${z}</button>`
+      ).join('');
+      document.getElementById('load-placement-modal').classList.remove('hidden');
+    }
+
+    function openCarViewModal() {
+      const vType = state.driver.vehicleType || 'Cargo / Sprinter Van';
+      const zones = VEHICLE_ZONES[vType] || VEHICLE_ZONES['Cargo / Sprinter Van'];
+      document.getElementById('car-view-vehicle').textContent = vType;
+      document.getElementById('car-view-zones').innerHTML = zones.map(z => {
+        const matches = state.stops.filter(s => s.status === 'pending' && (s.loadLocation || '').startsWith(z));
+        return `<div class="p-2.5 rounded-xl bg-obsidian border border-slateborder space-y-1.5">
+          <div class="text-[10px] font-mono font-bold text-sky-300">${z}</div>
+          ${matches.length ? matches.map(s => {
+            const p = getPlatform(s.platform);
+            return `<button type="button" data-car-stop="${s.id}" class="w-full text-left px-2 py-1 rounded-lg bg-slatepanel border text-[10px] text-white truncate m-full" style="border-color:${p.hex}66;">${p.name}: ${s.address}</button>`;
+          }).join('') : '<div class="text-[10px] text-slate-600">Empty</div>'}
+        </div>`;
+      }).join('');
+      document.getElementById('car-view-modal').classList.remove('hidden');
+    }
+
+    // =====================================================
+    // RETURNS, SUMMARY, ARCHIVE & DRIVER
+    // =====================================================
+    function renderReturns() {
+      const list = document.getElementById('returns-list');
+      const items = state.stops.filter(s => s.status === 'exception');
+      if (!items.length) {
+        list.innerHTML = `<div class="p-8 text-center rounded-2xl bg-slatepanel border border-slateborder text-xs text-slate-400">No returns or exceptions.</div>`;
+        return;
+      }
+      list.innerHTML = items.map(s => `
+        <div class="p-3 rounded-2xl bg-slatepanel border border-rose-500/40 flex items-center justify-between gap-2">
+          <div>
+            <div class="text-sm font-bold text-white">${s.address}</div>
+            <div class="text-[11px] font-mono text-rose-300">${s.neighborhood} • Exception</div>
+          </div>
+          <button data-restore="${s.id}" class="px-3 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-white">Restore</button>
+        </div>`).join('');
+      list.querySelectorAll('[data-restore]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const st = state.stops.find(x => x.id === btn.dataset.restore);
+          if (st) { st.status = 'pending'; saveState(); renderAll(); showToast('Stop restored to route'); }
+        });
+      });
+    }
+
+    function renderSummary() {
+      const total = state.stops.length;
+      const done = state.stops.filter(s => s.status === 'delivered').length;
+      const exc = state.stops.filter(s => s.status === 'exception').length;
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      document.getElementById('summary-stats').innerHTML = `
+        <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder"><div class="m-caption text-[10px] font-mono text-slate-400">COMPLETION</div><div class="text-2xl font-extrabold text-emerald-400 mt-1">${pct}%</div></div>
+        <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder"><div class="m-caption text-[10px] font-mono text-slate-400">DELIVERED / EXC</div><div class="text-2xl font-extrabold text-white mt-1">${done} <span class="text-sm text-rose-400">/ ${exc}</span></div></div>
+      `;
+
+      const archList = document.getElementById('archive-list');
+      archList.innerHTML = routeArchives.length ? routeArchives.slice().reverse().map((a, i) => `
+        <div class="flex items-center justify-between p-2 rounded-xl bg-obsidian border border-slateborder text-[11px]">
+          <div class="min-w-0">
+            <div class="font-bold text-white truncate m-full">${a.driverId} • ${new Date(a.exportedAt).toLocaleDateString()}</div>
+            <div class="text-[10px] font-mono text-slate-400">${a.summary.delivered}/${a.summary.total} delivered</div>
+          </div>
+          <button data-dl-arch="${routeArchives.length - 1 - i}" class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-bold text-[10px]">Download</button>
+        </div>`).join('') : `<div class="text-[11px] text-slate-500">No archived EOD files yet.</div>`;
+
+      archList.querySelectorAll('[data-dl-arch]').forEach(btn => {
+        btn.addEventListener('click', () => downloadJson(routeArchives[Number(btn.dataset.dlArch)], 'DIAD-X_EOD_Archive.json'));
+      });
+
+      const dbList = document.getElementById('pod-db-list');
+      const entries = Object.values(podPhotoDb).flat();
+      dbList.innerHTML = entries.length ? entries.slice(-6).reverse().map(e => `
+        <div class="rounded-xl overflow-hidden border border-slateborder bg-obsidian">
+          <img src="${e.photo}" class="w-full h-20 object-cover" />
+          <div class="p-1.5 text-[9px] font-mono text-slate-300 truncate m-full">${e.address}</div>
+        </div>`).join('') : `<div class="col-span-full text-[11px] text-slate-500">Verified delivery photos will appear here.</div>`;
+    }
+
+    function downloadJson(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function renderDriverProfile() {
+      const d = state.driver;
+      const vBadge = document.getElementById('scan-vehicle-badge');
+      if (vBadge) vBadge.textContent = d.vehicleType;
+
+      document.getElementById('driver-profile-view').innerHTML = `
+        <div class="p-4 rounded-2xl bg-slatepanel border border-slateborder flex items-center justify-between gap-3">
+          <div>
+            <div class="text-base font-extrabold text-white">${d.name}</div>
+            <div class="text-xs font-mono text-slate-400">ID: ${d.workerId}</div>
+            <button id="btn-manage-vehicle" type="button" class="mt-2 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 text-[11px] font-bold flex items-center gap-1.5 active:scale-95 transition">
+              <i data-lucide="truck" class="w-3.5 h-3.5"></i>
+              Vehicle: ${d.vehicleType}
+            </button>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 m-caption shrink-0 text-[10px] font-bold">${d.shiftStatus}</span>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder space-y-2.5">
+          <div class="text-xs font-extrabold text-white">Default Navigation App</div>
+          <div class="grid grid-cols-3 gap-2">
+            ${['Google Maps', 'Apple Maps', 'Waze'].map(app => `
+              <button data-nav-app="${app}" type="button" class="py-2 rounded-xl text-[11px] font-bold border transition ${d.navApp === app ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-obsidian text-slate-300 border-slateborder'}">${app}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder flex items-center justify-between">
+          <div>
+            <div class="text-xs font-extrabold text-white">Beep Sound on Scan</div>
+            <div class="text-[10px] text-slate-400">Plays a confirmation tone on barcode/OCR scan.</div>
+          </div>
+          <button id="btn-toggle-sound" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border ${d.soundOnScan !== false ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-obsidian border-slateborder text-slate-400'}">
+            ${d.soundOnScan !== false ? 'ON' : 'OFF'}
+          </button>
+        </div>
+      `;
+
+      document.getElementById('btn-manage-vehicle').addEventListener('click', openVehicleDocsModal);
+      document.querySelectorAll('[data-nav-app]').forEach(btn => {
+        btn.addEventListener('click', () => { d.navApp = btn.dataset.navApp; saveDriver(); renderDriverProfile(); showToast(`Navigation set to ${d.navApp}`); });
+      });
+      document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+        d.soundOnScan = d.soundOnScan === false ? true : false;
+        saveDriver();
+        renderDriverProfile();
+      });
+      lucide.createIcons();
+    }
+
+    function openVehicleDocsModal() {
+      const d = state.driver;
+      document.getElementById('vdocs-vehicles-pane').innerHTML = `
+        <div class="space-y-1.5">
+          ${d.vehicles.map(v => `
+            <div class="p-2.5 rounded-xl bg-obsidian border ${v.type === d.vehicleType ? 'border-amber-400' : 'border-slateborder'} flex items-center justify-between">
+              <div class="cursor-pointer" data-select-veh="${v.id}">
+                <div class="text-xs font-bold text-white">${v.type}</div>
+                <div class="text-[10px] font-mono text-slate-400">${v.model} • ${v.plate}</div>
+              </div>
+              <button data-del-veh="${v.id}" class="text-rose-400 text-[10px] font-bold">Remove</button>
+            </div>`).join('')}
+        </div>
+        <div class="pt-2 border-t border-slateborder space-y-2">
+          <select id="new-veh-type" class="w-full bg-obsidian border border-slateborder rounded-xl px-2.5 py-2 text-xs text-white">
+            ${Object.keys(VEHICLE_ZONES).map(t => `<option value="${t}">${t}</option>`).join('')}
+          </select>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="new-veh-model" placeholder="Year Make Model" class="bg-obsidian border border-slateborder rounded-xl px-2.5 py-2 text-xs text-white" />
+            <input id="new-veh-plate" placeholder="Plate #" class="bg-obsidian border border-slateborder rounded-xl px-2.5 py-2 text-xs text-white font-mono" />
+          </div>
+          <button id="btn-add-veh" type="button" class="w-full py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs">Add Vehicle</button>
+        </div>
+      `;
+
+      document.getElementById('vdocs-docs-pane').innerHTML = `
+        <div class="space-y-1.5">
+          ${d.documents.length ? d.documents.map(doc => `
+            <div class="p-2.5 rounded-xl bg-obsidian border border-slateborder flex items-center justify-between">
+              <div>
+                <div class="text-xs font-bold text-white">${doc.title}</div>
+                <div class="text-[10px] font-mono text-slate-400">Exp: ${doc.exp || 'N/A'}</div>
+              </div>
+              <button data-del-doc="${doc.id}" class="text-rose-400 text-[10px] font-bold">Delete</button>
+            </div>`).join('') : '<div class="text-xs text-slate-500">No documents saved yet.</div>'}
+        </div>
+        <div class="pt-2 border-t border-slateborder space-y-2">
+          <input id="new-doc-title" placeholder="Document (Driver License, Insurance...)" class="w-full bg-obsidian border border-slateborder rounded-xl px-2.5 py-2 text-xs text-white" />
+          <input id="new-doc-exp" type="date" class="w-full bg-obsidian border border-slateborder rounded-xl px-2.5 py-2 text-xs text-white" />
+          <button id="btn-add-doc" type="button" class="w-full py-2 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-xs">Save Document</button>
+        </div>
+      `;
+
+      document.getElementById('btn-add-veh').onclick = () => {
+        const type = document.getElementById('new-veh-type').value;
+        const model = document.getElementById('new-veh-model').value.trim() || 'Standard Vehicle';
+        const plate = document.getElementById('new-veh-plate').value.trim() || 'TBD';
+        d.vehicles.push({ id: 'v_' + Date.now(), type, model, plate });
+        d.vehicleType = type;
+        saveDriver();
+        openVehicleDocsModal();
+        renderDriverProfile();
+      };
+      document.querySelectorAll('[data-select-veh]').forEach(el => {
+        el.onclick = () => {
+          const v = d.vehicles.find(x => x.id === el.dataset.selectVeh);
+          if (v) { d.vehicleType = v.type; saveDriver(); openVehicleDocsModal(); renderDriverProfile(); }
+        };
+      });
+      document.querySelectorAll('[data-del-veh]').forEach(el => {
+        el.onclick = () => {
+          d.vehicles = d.vehicles.filter(x => x.id !== el.dataset.delVeh);
+          saveDriver();
+          openVehicleDocsModal();
+        };
+      });
+      document.getElementById('btn-add-doc').onclick = () => {
+        const title = document.getElementById('new-doc-title').value.trim();
+        if (!title) return;
+        d.documents.push({ id: 'doc_' + Date.now(), title, exp: document.getElementById('new-doc-exp').value });
+        saveDriver();
+        openVehicleDocsModal();
+      };
+      document.querySelectorAll('[data-del-doc]').forEach(el => {
+        el.onclick = () => {
+          d.documents = d.documents.filter(x => x.id !== el.dataset.delDoc);
+          saveDriver();
+          openVehicleDocsModal();
+        };
+      });
+
+      document.getElementById('vehicle-docs-modal').classList.remove('hidden');
+    }
+
+    function renderTimekeeping() {
+      const elapsed = timeState.shiftStart ? Math.max(0, Date.now() - timeState.shiftStart - timeState.totalBreakMs) : 0;
+      const hrs = String(Math.floor(elapsed / 3600000)).padStart(2, '0');
+      const mins = String(Math.floor((elapsed % 3600000) / 60000)).padStart(2, '0');
+      const secs = String(Math.floor((elapsed % 60000) / 1000)).padStart(2, '0');
+
+      document.getElementById('driver-time-view').innerHTML = `
+        <div class="p-4 rounded-2xl bg-slatepanel border border-slateborder text-center space-y-2">
+          <div class="m-caption text-[10px] font-mono font-bold uppercase ${timeState.status === 'on' ? 'text-emerald-400' : timeState.status === 'break' ? 'text-amber-400' : 'text-slate-400'}">
+            ${timeState.status === 'on' ? 'ON SHIFT' : timeState.status === 'break' ? 'ON BREAK' : 'OFF DUTY'}
+          </div>
+          <div class="text-3xl font-mono font-extrabold text-white">${hrs}:${mins}:${secs}</div>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            ${timeState.status === 'off' ? `<button id="btn-clock-in" class="col-span-2 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">Clock In</button>` : ''}
+            ${timeState.status === 'on' ? `<button id="btn-start-break" class="py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs">Start Break</button><button id="btn-clock-out" class="py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-xs">Clock Out</button>` : ''}
+            ${timeState.status === 'break' ? `<button id="btn-resume-shift" class="col-span-2 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">Resume Shift</button>` : ''}
+          </div>
+        </div>
+        <div class="p-3 rounded-2xl bg-slatepanel border border-slateborder space-y-1.5">
+          <div class="text-xs font-extrabold text-white">Shift Log</div>
+          ${timeState.logs.length ? timeState.logs.slice(-6).reverse().map(l => `<div class="text-[11px] font-mono text-slate-300 flex justify-between"><span>${l.action}</span><span class="text-slate-500">${new Date(l.t).toLocaleTimeString()}</span></div>`).join('') : '<div class="text-xs text-slate-500">No punches logged today.</div>'}
+        </div>
+      `;
+
+      const ci = document.getElementById('btn-clock-in');
+      if (ci) ci.onclick = () => { timeState.status = 'on'; timeState.shiftStart = Date.now(); timeState.totalBreakMs = 0; timeState.logs.push({ action: 'CLOCK IN', t: Date.now() }); saveTimeState(); renderTimekeeping(); };
+      const sb = document.getElementById('btn-start-break');
+      if (sb) sb.onclick = () => { timeState.status = 'break'; timeState.breakStart = Date.now(); timeState.logs.push({ action: 'BREAK START', t: Date.now() }); saveTimeState(); renderTimekeeping(); };
+      const rs = document.getElementById('btn-resume-shift');
+      if (rs) rs.onclick = () => { timeState.totalBreakMs += (Date.now() - (timeState.breakStart || Date.now())); timeState.status = 'on'; timeState.breakStart = null; timeState.logs.push({ action: 'RESUME', t: Date.now() }); saveTimeState(); renderTimekeeping(); };
+      const co = document.getElementById('btn-clock-out');
+      if (co) co.onclick = () => { timeState.status = 'off'; timeState.shiftStart = null; timeState.logs.push({ action: 'CLOCK OUT', t: Date.now() }); saveTimeState(); renderTimekeeping(); };
+    }
+
+    function populatePlatformSelect() {
+      const sel = document.getElementById('scan-platform');
+      if (!sel) return;
+      sel.innerHTML = platforms.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+    }
+
+    function switchTab(tab) {
+      ['route', 'map', 'scan', 'returns', 'summary', 'driver'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('text-amber-400', active);
+        btn.classList.toggle('text-slate-400', !active);
+        if (active) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+      });
+      document.getElementById('menu-current').textContent = tab[0].toUpperCase() + tab.slice(1);
+      if (tab === 'map') {
+        setTimeout(() => { initMapIfNeeded(); if (mapInstance) mapInstance.invalidateSize(); renderMapMarkers(); }, 100);
+      } else if (tab === 'summary') renderSummary();
+      else if (tab === 'returns') renderReturns();
+      else if (tab === 'driver') { renderDriverProfile(); renderTimekeeping(); }
+    }
+
+    // Small-screen navigation menu. On wider screens the toggle is hidden and the
+    // tab bar is always visible, so opening or closing has no effect there.
+    function setMenuOpen(open) {
+      document.getElementById('app-nav').classList.toggle('is-open', open);
+      document.getElementById('btn-menu').setAttribute('aria-expanded', String(open));
+    }
+
+    function initMenu() {
+      const toggle = document.getElementById('btn-menu');
+      const nav = document.getElementById('app-nav');
+      const isOpen = () => nav.classList.contains('is-open');
+      toggle.addEventListener('click', () => {
+        setMenuOpen(!isOpen());
+        if (isOpen()) nav.querySelector('[aria-current="page"]').focus({ preventScroll: true });
+      });
+      nav.addEventListener('click', e => {
+        if (!isOpen() || !e.target.closest('.nav-btn')) return;
+        setMenuOpen(false);
+        toggle.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      });
+      document.addEventListener('click', e => {
+        if (isOpen() && !nav.contains(e.target) && !toggle.contains(e.target)) setMenuOpen(false);
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && isOpen()) { setMenuOpen(false); toggle.focus({ preventScroll: true }); }
+      });
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderRoute();
+      populatePlatformSelect();
+      if (mapInstance) renderMapMarkers();
+      lucide.createIcons();
+    }
+
+    // =====================================================
+    // BOOTSTRAP & EVENT LISTENERS
+    // =====================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      renderAll();
+
+      // Navigation (tab bar on wide screens, menu on small ones)
+      initMenu();
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      // Top Car View & Optimize
+      document.getElementById('btn-open-car-view').addEventListener('click', openCarViewModal);
+      document.getElementById('btn-close-car-view').addEventListener('click', () => document.getElementById('car-view-modal').classList.add('hidden'));
+      document.getElementById('car-view-zones').addEventListener('click', e => {
+        const b = e.target.closest('[data-car-stop]');
+        if (b) { document.getElementById('car-view-modal').classList.add('hidden'); openStopModal(b.dataset.carStop); }
+      });
+
+      document.getElementById('route-search').addEventListener('input', renderRoute);
+      document.getElementById('btn-route-optimize').addEventListener('click', optimizeRoute);
+      document.getElementById('btn-map-optimize').addEventListener('click', optimizeRoute);
+      document.getElementById('btn-map-fit').addEventListener('click', () => {
+        if (!mapInstance) return;
+        const pts = state.stops.filter(s => s.status === 'pending').map(s => [s.lat, s.lng]);
+        if (pts.length) mapInstance.fitBounds(pts, { padding: [30, 30] });
+      });
+
+      // Nav HUD
+      document.getElementById('btn-nav-stop').addEventListener('click', () => {
+        navTargetStopId = null;
+        if (navLineLayer) navLineLayer.clearLayers();
+        document.getElementById('nav-hud').classList.add('hidden');
+      });
+      document.getElementById('btn-nav-center').addEventListener('click', () => {
+        if (mapInstance) mapInstance.setView([driverPos.lat, driverPos.lng], 15);
+      });
+      document.getElementById('btn-nav-arrived').addEventListener('click', () => {
+        if (navTargetStopId) openStopModal(navTargetStopId);
+      });
+
+      // Stop Modal Events
+      document.getElementById('btn-close-stop-modal').addEventListener('click', () => document.getElementById('stop-modal').classList.add('hidden'));
+      document.getElementById('modal-nav-btn').addEventListener('click', () => {
+        if (state.activeStopId) startInAppNavigation(state.activeStopId);
+      });
+      document.getElementById('btn-modal-verify-tap').addEventListener('click', () => {
+        const stop = state.stops.find(s => s.id === state.activeStopId);
+        if (!stop) return;
+        stop.packages.forEach(pk => pk.verified = true);
+        playScanBeep('success');
+        saveState();
+        openStopModal(stop.id);
+      });
+      document.getElementById('modal-pod-file').addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          const stop = state.stops.find(s => s.id === state.activeStopId);
+          if (!stop) return;
+          stop.podPhoto = ev.target.result;
+          saveState();
+          openStopModal(stop.id);
+        };
+        reader.readAsDataURL(file);
+      });
+
+      // Driver Intel Events
+      document.getElementById('modal-intel-tags').addEventListener('click', e => {
+        const btn = e.target.closest('[data-intel-tag]');
+        if (!btn) return;
+        const id = btn.dataset.intelTag;
+        if (modalIntelSelectedTags.has(id)) modalIntelSelectedTags.delete(id);
+        else modalIntelSelectedTags.add(id);
+        renderModalIntelTags();
+      });
+      document.getElementById('btn-save-stop-intel').addEventListener('click', () => {
+        const stop = state.stops.find(s => s.id === state.activeStopId);
+        if (!stop) return;
+        const key = normalizeAddressKey(stop.address);
+        const gateCode = (document.getElementById('modal-intel-gate')?.value || '').trim();
+        const notes = (document.getElementById('modal-intel-notes')?.value || '').trim();
+        stopIntelDb[key] = {
+          address: stop.address,
+          tags: Array.from(modalIntelSelectedTags),
+          gateCode,
+          notes,
+          updatedBy: state.driver.workerId || state.driver.name || 'Driver',
+          updatedAt: new Date().toISOString()
+        };
+        saveStopIntelDb();
+        document.getElementById('modal-intel-status').textContent = `Saved • ${stopIntelDb[key].updatedBy}`;
+        renderRoute();
+        showToast('Address Intel saved for future stops & drivers');
+      });
+
+      document.getElementById('btn-modal-complete').addEventListener('click', () => {
+        const stop = state.stops.find(s => s.id === state.activeStopId);
+        if (!stop) return;
+        stop.status = 'delivered';
+        stop.releaseType = document.getElementById('modal-release-type').value;
+        stop.completedAt = new Date().toISOString();
+        if (stop.podPhoto) {
+          const k = normalizeAddressKey(stop.address);
+          if (!podPhotoDb[k]) podPhotoDb[k] = [];
+          podPhotoDb[k].push({ address: stop.address, photo: stop.podPhoto, driverId: state.driver.workerId, timestamp: stop.completedAt });
+          savePodDb();
+        }
+        playScanBeep('success');
+        saveState();
+        document.getElementById('stop-modal').classList.add('hidden');
+        renderAll();
+        showToast('Delivery completed & saved');
+      });
+
+      document.getElementById('btn-modal-exception').addEventListener('click', () => {
+        const stop = state.stops.find(s => s.id === state.activeStopId);
+        if (!stop) return;
+        stop.status = 'exception';
+        saveState();
+        document.getElementById('stop-modal').classList.add('hidden');
+        renderAll();
+        showToast('Marked as Exception');
+      });
+
+      // Scan Form
+      document.getElementById('scan-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const barcode = document.getElementById('scan-barcode').value.trim();
+        const platform = document.getElementById('scan-platform').value;
+        const address = document.getElementById('scan-address').value.trim();
+        const neighborhood = document.getElementById('scan-neighborhood').value;
+        const notes = document.getElementById('scan-notes').value.trim();
+        if (!barcode || !address) return;
+        const base = BROOKLYN_COORDS[neighborhood] || [40.696, -73.984];
+        const jLat = (Math.random() - 0.5) * 0.008;
+        const jLng = (Math.random() - 0.5) * 0.008;
+        const newStop = {
+          id: 'stop_' + Date.now(),
+          address,
+          neighborhood,
+          platform,
+          packages: [{ barcode, verified: false }],
+          lat: base[0] + jLat,
+          lng: base[1] + jLng,
+          notes,
+          status: 'pending',
+          loadLocation: '',
+          podPhoto: null,
+          releaseType: null,
+          completedAt: null
+        };
+        state.stops.push(newStop);
+        saveState();
+        playScanBeep('success');
+        e.target.reset();
+        renderAll();
+        openLoadPlacementModal(newStop.id);
+      });
+
+      // Live Camera + Real-Time BarcodeDetector
+      document.getElementById('btn-toggle-camera').addEventListener('click', async () => {
+        try {
+          cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+          const video = document.getElementById('camera-video');
+          video.srcObject = cameraStream;
+          document.getElementById('camera-wrap').classList.remove('hidden');
+
+          if ('BarcodeDetector' in window) {
+            const detector = new BarcodeDetector({
+              formats: ['code_128', 'code_39', 'qr_code', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'pdf417', 'data_matrix']
+            });
+            clearInterval(cameraScanTimer);
+            cameraScanTimer = setInterval(async () => {
+              if (video.readyState < 2) return;
+              try {
+                const codes = await detector.detect(video);
+                if (codes && codes.length) {
+                  const val = codes[0].rawValue;
+                  if (val) {
+                    document.getElementById('scan-barcode').value = val;
+                    playScanBeep('success');
+                    showToast(`Scanned: ${val}`);
+                    document.getElementById('scan-address').focus();
+                  }
+                }
+              } catch (e) {}
+            }, 450);
+          } else {
+            showToast('Camera active — tap Read Label (OCR) if needed');
+          }
+        } catch (err) {
+          showToast('Camera permission denied or unavailable');
+        }
+      });
+      document.getElementById('btn-close-camera').addEventListener('click', () => {
+        clearInterval(cameraScanTimer);
+        if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+        document.getElementById('camera-wrap').classList.add('hidden');
+      });
+
+      // OCR Shipping Label Reader
+      document.getElementById('ocr-file-input').addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        showToast('Reading shipping label...');
+        try {
+          const result = await Tesseract.recognize(file, 'eng');
+          const text = (result.data && result.data.text) ? result.data.text.trim() : '';
+          if (text) {
+            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const trackingMatch = text.match(/\b(1Z[0-9A-Z]{10,}|[A-Z0-9]{10,22})\b/);
+            if (trackingMatch) document.getElementById('scan-barcode').value = trackingMatch[1];
+            const addrLine = lines.find(l => /\d+\s+[A-Za-z0-9.\s]+(Ave|St|Rd|Blvd|Pkwy|Pl|Ln|Dr|Ct)/i.test(l));
+            if (addrLine) document.getElementById('scan-address').value = addrLine;
+            playScanBeep('success');
+            showToast('Label read — verify & tap Add Package');
+          } else {
+            playScanBeep('error');
+            showToast('Could not read text from label');
+          }
+        } catch (err) {
+          playScanBeep('error');
+          showToast('OCR error — please try again');
+        }
+        e.target.value = '';
+      });
+
+      // Hardware Bluetooth Laser Scanner (auto-advance on Enter)
+      document.getElementById('scan-barcode').addEventListener('keydown', e => {
+        if (e.key === 'Enter' && e.target.value.trim()) {
+          e.preventDefault();
+          playScanBeep('success');
+          document.getElementById('scan-address').focus();
+        }
+      });
+
+      // Load Placement Modal
+      document.getElementById('btn-close-load-modal').addEventListener('click', () => document.getElementById('load-placement-modal').classList.add('hidden'));
+      document.getElementById('btn-pos-seat').addEventListener('click', () => {
+        state.loadLevel = 'Seat / Shelf';
+        document.getElementById('btn-pos-seat').className = 'px-3 py-1 rounded-lg bg-sky-500 text-slate-950 text-[11px] font-bold';
+        document.getElementById('btn-pos-floor').className = 'px-3 py-1 rounded-lg bg-obsidian border border-slateborder text-slate-300 text-[11px] font-bold';
+      });
+      document.getElementById('btn-pos-floor').addEventListener('click', () => {
+        state.loadLevel = 'Floor';
+        document.getElementById('btn-pos-floor').className = 'px-3 py-1 rounded-lg bg-sky-500 text-slate-950 text-[11px] font-bold';
+        document.getElementById('btn-pos-seat').className = 'px-3 py-1 rounded-lg bg-obsidian border border-slateborder text-slate-300 text-[11px] font-bold';
+      });
+      document.getElementById('load-zones-grid').addEventListener('click', e => {
+        const b = e.target.closest('[data-zone]');
+        if (!b || !state.pendingLoadStopId) return;
+        const stop = state.stops.find(s => s.id === state.pendingLoadStopId);
+        if (stop) {
+          stop.loadLocation = `${b.dataset.zone} (${state.loadLevel})`;
+          saveState();
+          renderAll();
+          showToast(`Loaded at ${stop.loadLocation}`);
+        }
+        document.getElementById('load-placement-modal').classList.add('hidden');
+      });
+
+      // Custom Platform Modal
+      document.getElementById('btn-close-platform-modal').addEventListener('click', () => document.getElementById('platform-modal').classList.add('hidden'));
+      document.querySelectorAll('.pcolor-pick').forEach(b => {
+        b.addEventListener('click', () => {
+          customPlatColor = b.dataset.pcolor;
+          document.querySelectorAll('.pcolor-pick').forEach(x => x.classList.remove('border-white'));
+          b.classList.add('border-white');
+        });
+      });
+      document.getElementById('btn-save-platform').addEventListener('click', () => {
+        const name = document.getElementById('custom-plat-name').value.trim();
+        if (!name) return;
+        saveCustomPlatform({ id: name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Date.now(), name, hex: customPlatColor });
+        document.getElementById('platform-modal').classList.add('hidden');
+        renderAll();
+        showToast(`Added platform: ${name}`);
+      });
+
+      // Summary Exports & Reset
+      document.getElementById('btn-export-eod').addEventListener('click', () => {
+        const record = {
+          driverId: state.driver.workerId,
+          driverName: state.driver.name,
+          vehicle: state.driver.vehicleType,
+          exportedAt: new Date().toISOString(),
+          summary: { total: state.stops.length, delivered: state.stops.filter(s => s.status === 'delivered').length },
+          gpsBreadcrumbs,
+          timeLogs: timeState.logs,
+          stops: state.stops
+        };
+        routeArchives.push(record);
+        saveArchives();
+        downloadJson(record, `DIAD-X_${record.driverId}_${new Date().toISOString().slice(0,10)}.json`);
+        renderSummary();
+        showToast('EOD Route Archive saved & downloaded');
+      });
+      document.getElementById('btn-export-pod-db').addEventListener('click', () => {
+        downloadJson(podPhotoDb, 'DIAD-X_POD_AntiFraud_DB.json');
+      });
+      document.getElementById('btn-reset-demo').addEventListener('click', () => {
+        state.stops = [];
+        saveState();
+        renderAll();
+        showToast('Route cleared — ready for new shift');
+      });
+
+      // Driver Subtabs
+      document.getElementById('subtab-profile').addEventListener('click', () => {
+        document.getElementById('driver-profile-view').classList.remove('hidden');
+        document.getElementById('driver-time-view').classList.add('hidden');
+        document.getElementById('subtab-profile').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
+        document.getElementById('subtab-time').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-400 transition';
+      });
+      document.getElementById('subtab-time').addEventListener('click', () => {
+        document.getElementById('driver-profile-view').classList.add('hidden');
+        document.getElementById('driver-time-view').classList.remove('hidden');
+        document.getElementById('subtab-time').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
+        document.getElementById('subtab-profile').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-400 transition';
+        renderTimekeeping();
+      });
+
+      // Vehicle & Docs Modal
+      document.getElementById('btn-close-vdocs').addEventListener('click', () => document.getElementById('vehicle-docs-modal').classList.add('hidden'));
+      document.getElementById('vdocs-tab-vehicles').addEventListener('click', () => {
+        document.getElementById('vdocs-vehicles-pane').classList.remove('hidden');
+        document.getElementById('vdocs-docs-pane').classList.add('hidden');
+        document.getElementById('vdocs-tab-vehicles').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950';
+        document.getElementById('vdocs-tab-docs').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-400';
+      });
+      document.getElementById('vdocs-tab-docs').addEventListener('click', () => {
+        document.getElementById('vdocs-vehicles-pane').classList.add('hidden');
+        document.getElementById('vdocs-docs-pane').classList.remove('hidden');
+        document.getElementById('vdocs-tab-docs').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950';
+        document.getElementById('vdocs-tab-vehicles').className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-400';
+      });
+
+      // Live shift timer tick
+      setInterval(() => {
+        if (!document.getElementById('driver-time-view').classList.contains('hidden')) {
+          renderTimekeeping();
+        }
+      }, 1000);
+    });
+  </script>
+</body>
+</html>
