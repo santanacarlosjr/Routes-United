@@ -289,6 +289,9 @@
         <!-- Camera Preview -->
         <div id="camera-wrap" class="hidden relative rounded-xl overflow-hidden border border-amber-500/40 bg-black">
           <video id="camera-video" autoplay playsinline muted class="w-full h-52 object-cover"></video>
+          <button id="btn-snap-ocr" type="button" class="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-sky-500/90 text-slate-950 text-[11px] font-extrabold shadow-lg active:scale-95 transition">
+            Snap &amp; Read Name / Address
+          </button>
           <button id="btn-close-camera" type="button" class="absolute top-2 right-2 p-1.5 rounded-lg bg-black/70 text-white border border-slate-600">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
@@ -823,6 +826,168 @@
         platSel.value = parsed.carrier;
       }
       return parsed;
+    }
+
+    // =====================================================
+    // PRINTED LABEL OCR ENGINE (NAMES & ADDRESSES FIRST)
+    // =====================================================
+    function preprocessLabelForOcr(source) {
+      return new Promise((resolve) => {
+        const handleImage = (img, width, height) => {
+          const canvas = document.createElement('canvas');
+          const scale = width < 1000 ? Math.min(2, 1200 / Math.max(width, 1)) : 1;
+          canvas.width = Math.round(width * scale);
+          canvas.height = Math.round(height * scale);
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          try {
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const d = imgData.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              const boosted = gray > 145 ? Math.min(255, gray * 1.12) : Math.max(0, gray * 0.72);
+              d[i] = d[i + 1] = d[i + 2] = boosted;
+            }
+            ctx.putImageData(imgData, 0, 0);
+          } catch (e) {}
+          resolve(canvas);
+        };
+
+        if (source instanceof HTMLVideoElement) {
+          handleImage(source, source.videoWidth || 640, source.videoHeight || 480);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => handleImage(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+          img.onerror = () => resolve(source);
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => resolve(source);
+        reader.readAsDataURL(source);
+      });
+    }
+
+    function parseShippingLabelText(rawText) {
+      const lines = (rawText || '')
+        .split(/\r?\n/)
+        .map(l => l.replace(/\s+/g, ' ').trim())
+        .filter(l => l.length >= 2);
+
+      // Ignore warehouse / sender / noise lines
+      const isNoise = (l) => /\b(SHIP\s*FROM|FROM:|RETURN\s*ADDRESS|RMA|WEIGHT|LBS|OZ|TRACKING|BILLING|ORDER\s*#|REF\s*#|INVOICE|PRIORITY|GROUND|STANDARD|EXPRESS)\b/i.test(l);
+      const streetRegex = /\b\d{1,6}\s+[A-Za-z0-9.'\-\s]{2,}(Ave|Avenue|St|Street|Rd|Road|Blvd|Boulevard|Pkwy|Parkway|Pl|Place|Ln|Lane|Dr|Drive|Ct|Court|Way|Terrace|Ter|Cir|Circle)\b/i;
+      const aptRegex = /\b(Apt|Unit|Suite|Ste|Fl|Floor|Rm|Room|#)\s*[A-Za-z0-9\-]+/i;
+      const looksLikeName = (l) =>
+        /^[A-Za-z][A-Za-z'.\-]+\s+[A-Za-z'.\-\s]+$/.test(l) &&
+        !/\d/.test(l) &&
+        l.length >= 4 && l.length <= 42 &&
+        !isNoise(l) &&
+        !/\b(BROOKLYN|QUEENS|BRONX|MANHATTAN|STATEN|NEW\s*YORK|NY|USPS|UPS|FEDEX|AMAZON|DASHLINK|ROADIE|SPARK)\b/i.test(l);
+
+      let address = '';
+      let recipientName = '';
+      let addrIdx = -1;
+      let inShipTo = false;
+      let inFrom = false;
+
+      // Pass 1: Look for SHIP TO / DELIVER TO / TO: anchor
+      for (let i = 0; i < lines.length; i++) {
+        const l = lines[i];
+        if (/\b(FROM:|SHIP\s*FROM|RETURN\s*ADDRESS)\b/i.test(l)) { inFrom = true; inShipTo = false; continue; }
+        if (/\b(SHIP\s*TO|DELIVER\s*TO|RECIPIENT|TO:)\b/i.test(l)) {
+          inShipTo = true;
+          inFrom = false;
+          const after = l.replace(/^.*?(SHIP\s*TO|DELIVER\s*TO|RECIPIENT|TO:)\s*/i, '').trim();
+          if (looksLikeName(after)) recipientName = after;
+          else if (streetRegex.test(after)) { address = after; addrIdx = i; }
+          continue;
+        }
+        if (inFrom) {
+          if (/\b[A-Z]{2}\s+\d{5}\b/.test(l)) inFrom = false;
+          continue;
+        }
+        if (inShipTo && !address && streetRegex.test(l)) {
+          address = l;
+          addrIdx = i;
+          if (!recipientName && i > 0 && looksLikeName(lines[i - 1])) recipientName = lines[i - 1];
+        } else if (inShipTo && !recipientName && looksLikeName(l)) {
+          recipientName = l;
+        }
+      }
+
+      // Pass 2: Fallback across entire label if no explicit TO: header was read
+      if (!address) {
+        for (let i = 0; i < lines.length; i++) {
+          if (!isNoise(lines[i]) && streetRegex.test(lines[i])) {
+            address = lines[i];
+            addrIdx = i;
+            if (!recipientName && i > 0 && looksLikeName(lines[i - 1])) recipientName = lines[i - 1];
+            break;
+          }
+        }
+      }
+
+      // Attach Apt/Unit from the next line if it wasn't on the street line
+      if (address && addrIdx >= 0 && addrIdx + 1 < lines.length) {
+        const nextLine = lines[addrIdx + 1];
+        if (aptRegex.test(nextLine) && !aptRegex.test(address) && nextLine.length <= 24) {
+          address = `${address}, ${nextLine}`;
+        }
+      }
+
+      // Auto-detect neighborhood from printed text
+      const upper = rawText.toUpperCase();
+      const matchedHood = Object.keys(BROOKLYN_COORDS).find(h => upper.includes(h.toUpperCase())) || '';
+
+      // Optional tracking number if readable
+      const trackingMatch = rawText.match(/\b(1Z[0-9A-Z]{10,}|TBA[0-9]{10,}|420\d{20,30}|9[1-5]\d{18,22})\b/i);
+
+      return {
+        address,
+        recipientName,
+        neighborhood: matchedHood,
+        tracking: trackingMatch ? trackingMatch[1] : ''
+      };
+    }
+
+    async function runLabelOcr(source) {
+      showToast('Reading printed name & address...');
+      try {
+        const processed = await preprocessLabelForOcr(source);
+        const result = await Tesseract.recognize(processed, 'eng');
+        const text = (result.data && result.data.text) ? result.data.text.trim() : '';
+        if (!text) {
+          playScanBeep('error');
+          showToast('Could not read text — hold steadier & closer');
+          return;
+        }
+        const parsed = parseShippingLabelText(text);
+        if (parsed.tracking) {
+          applyParsedBarcodeSilently(parsed.tracking);
+        } else if (!document.getElementById('scan-barcode').value.trim()) {
+          document.getElementById('scan-barcode').value = 'LBL-' + Date.now().toString().slice(-6);
+        }
+        if (parsed.address) document.getElementById('scan-address').value = parsed.address;
+        if (parsed.recipientName) document.getElementById('scan-notes').value = parsed.recipientName;
+        if (parsed.neighborhood) document.getElementById('scan-neighborhood').value = parsed.neighborhood;
+
+        playScanBeep(parsed.address || parsed.recipientName ? 'success' : 'error');
+        if (parsed.address && parsed.recipientName) {
+          showToast(`Read: ${parsed.recipientName} • ${parsed.address}`);
+        } else if (parsed.address) {
+          showToast(`Read address: ${parsed.address}`);
+        } else if (parsed.recipientName) {
+          showToast(`Read name: ${parsed.recipientName} — verify address`);
+        } else {
+          showToast('Text read, but no clear name/address found');
+        }
+      } catch (err) {
+        playScanBeep('error');
+        showToast('OCR error — please try again');
+      }
     }
 
     // Updates the top header zone label from real GPS coordinates
@@ -1920,30 +2085,21 @@
         document.getElementById('camera-wrap').classList.add('hidden');
       });
 
-      // OCR Shipping Label Reader
+      // Live Camera: Snap & Read Printed Name / Address (OCR)
+      document.getElementById('btn-snap-ocr').addEventListener('click', async () => {
+        const video = document.getElementById('camera-video');
+        if (!video || video.readyState < 2) {
+          showToast('Camera still starting...');
+          return;
+        }
+        await runLabelOcr(video);
+      });
+
+      // OCR Shipping Label Reader (Prioritizes Printed Name & Address)
       document.getElementById('ocr-file-input').addEventListener('change', async e => {
         const file = e.target.files?.[0];
         if (!file) return;
-        showToast('Reading shipping label...');
-        try {
-          const result = await Tesseract.recognize(file, 'eng');
-          const text = (result.data && result.data.text) ? result.data.text.trim() : '';
-          if (text) {
-            const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            const trackingMatch = text.match(/\b(1Z[0-9A-Z]{10,}|TBA[0-9]{10,}|420\d{20,30}|9[1-5]\d{18,22}|[A-Z0-9]{10,22})\b/i);
-            if (trackingMatch) applyParsedBarcodeSilently(trackingMatch[1]);
-            const addrLine = lines.find(l => /\d+\s+[A-Za-z0-9.\s]+(Ave|St|Rd|Blvd|Pkwy|Pl|Ln|Dr|Ct)/i.test(l));
-            if (addrLine) document.getElementById('scan-address').value = addrLine;
-            playScanBeep('success');
-            showToast('Label read — verify & tap Add Package');
-          } else {
-            playScanBeep('error');
-            showToast('Could not read text from label');
-          }
-        } catch (err) {
-          playScanBeep('error');
-          showToast('OCR error — please try again');
-        }
+        await runLabelOcr(file);
         e.target.value = '';
       });
 
