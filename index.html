@@ -289,6 +289,9 @@
         <!-- Camera Preview -->
         <div id="camera-wrap" class="hidden relative rounded-xl overflow-hidden border border-amber-500/40 bg-black">
           <video id="camera-video" autoplay playsinline muted class="w-full h-52 object-cover"></video>
+          <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div class="w-4/5 h-28 rounded-xl border-2 border-amber-400/60 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+          </div>
           <button id="btn-snap-ocr" type="button" class="absolute bottom-2 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-sky-500/90 text-slate-950 text-[11px] font-extrabold shadow-lg active:scale-95 transition">
             Snap &amp; Read Name / Address
           </button>
@@ -739,6 +742,8 @@
     let lastZoneLookup = { lat: null, lng: null, time: 0 };
     let cameraStream = null;
     let cameraScanTimer = null;
+    let cameraAutoOcrTimer = null;
+    let ocrInProgress = false;
 
     // =====================================================
     // SILENT BACKGROUND BARCODE & CARRIER ENGINE
@@ -870,6 +875,22 @@
       });
     }
 
+    function detectPlatformFromFullLabel(rawText) {
+      const t = (rawText || '').toUpperCase();
+      if (/\b1Z[0-9A-Z]{8,}\b/.test(t) || /\b(UPS|UNITED\s*PARCEL|NEXT\s*DAY\s*AIR|2ND\s*DAY\s*AIR)\b/.test(t)) return 'ups';
+      if (/\bTBA[0-9]{8,}\b/.test(t) || /\b(AMAZON|AMZL|PRIME)\b/.test(t)) return 'amazon_flex';
+      if (/\b(9[1-5]\d{18,22}|420\d{20,30})\b/.test(t) || /\b(USPS|U\.S\.\s*POSTAGE|PRIORITY\s*MAIL|FIRST-CLASS|POSTAL\s*SERVICE)\b/.test(t)) return 'usps';
+      if (/\b(FEDEX|FDX|HOME\s*DELIVERY|GROUND\s*ECONOMY)\b/.test(t)) return 'fedex';
+      if (/\b(DASHLINK|DOORDASH)\b/.test(t)) return 'dashlink';
+      if (/\bROADIE\b/.test(t)) return 'roadie';
+      if (/\b(SPARK|WALMART)\b/.test(t)) return 'spark';
+      if (/\bDHL\b/.test(t)) return 'dhl';
+      if (/\bONTRAC\b/.test(t)) return 'ontrac';
+      if (/\bLASERSHIP\b/.test(t)) return 'lasership';
+      if (/\bVEHO\b/.test(t)) return 'veho';
+      return null;
+    }
+
     function parseShippingLabelText(rawText) {
       const lines = (rawText || '')
         .split(/\r?\n/)
@@ -930,17 +951,42 @@
         }
       }
 
+      // Pass 3: Relaxed house-number fallback (handles OCR typos like "St" -> "5t" or "Ave" -> "Aue")
+      if (!address) {
+        const houseNumPattern = /^\d{1,5}\s+[A-Za-z]{2,}/;
+        for (let i = 0; i < lines.length; i++) {
+          if (!isNoise(lines[i]) && houseNumPattern.test(lines[i])) {
+            address = lines[i];
+            addrIdx = i;
+            if (!recipientName && i > 0 && looksLikeName(lines[i - 1])) recipientName = lines[i - 1];
+            break;
+          }
+        }
+      }
+
       // Attach Apt/Unit from the next line if it wasn't on the street line
       if (address && addrIdx >= 0 && addrIdx + 1 < lines.length) {
         const nextLine = lines[addrIdx + 1];
-        if (aptRegex.test(nextLine) && !aptRegex.test(address) && nextLine.length <= 24) {
+        if (aptRegex.test(nextLine) && !aptRegex.test(address) && nextLine.length <= 28) {
           address = `${address}, ${nextLine}`;
+          addrIdx++;
+        }
+      }
+
+      // Attach City, State ZIP from the following line for a complete address
+      if (address && addrIdx >= 0 && addrIdx + 1 < lines.length) {
+        const cszLine = lines[addrIdx + 1];
+        if (/[A-Za-z.\s]+,?\s+[A-Z]{2}\s+\d{5}(-\d{4})?/.test(cszLine)) {
+          address = `${address}, ${cszLine}`;
         }
       }
 
       // Auto-detect neighborhood from printed text
       const upper = rawText.toUpperCase();
       const matchedHood = Object.keys(BROOKLYN_COORDS).find(h => upper.includes(h.toUpperCase())) || '';
+
+      // Detect platform from any clue on the entire label
+      const detectedPlatform = detectPlatformFromFullLabel(rawText);
 
       // Optional tracking number if readable
       const trackingMatch = rawText.match(/\b(1Z[0-9A-Z]{10,}|TBA[0-9]{10,}|420\d{20,30}|9[1-5]\d{18,22})\b/i);
@@ -949,44 +995,62 @@
         address,
         recipientName,
         neighborhood: matchedHood,
+        platform: detectedPlatform,
         tracking: trackingMatch ? trackingMatch[1] : ''
       };
     }
 
-    async function runLabelOcr(source) {
-      showToast('Reading printed name & address...');
+    async function runLabelOcr(source, silent = false) {
+      if (ocrInProgress) return false;
+      ocrInProgress = true;
+      if (!silent) showToast('Reading full label (name, address & platform)...');
       try {
         const processed = await preprocessLabelForOcr(source);
         const result = await Tesseract.recognize(processed, 'eng');
         const text = (result.data && result.data.text) ? result.data.text.trim() : '';
         if (!text) {
-          playScanBeep('error');
-          showToast('Could not read text — hold steadier & closer');
-          return;
+          if (!silent) {
+            playScanBeep('error');
+            showToast('Could not read text — hold steadier & closer');
+          }
+          return false;
         }
         const parsed = parseShippingLabelText(text);
         if (parsed.tracking) {
           applyParsedBarcodeSilently(parsed.tracking);
-        } else if (!document.getElementById('scan-barcode').value.trim()) {
+        } else if (!document.getElementById('scan-barcode').value.trim() && (parsed.address || parsed.recipientName)) {
           document.getElementById('scan-barcode').value = 'LBL-' + Date.now().toString().slice(-6);
+        }
+        if (parsed.platform && platforms.some(p => p.id === parsed.platform)) {
+          document.getElementById('scan-platform').value = parsed.platform;
         }
         if (parsed.address) document.getElementById('scan-address').value = parsed.address;
         if (parsed.recipientName) document.getElementById('scan-notes').value = parsed.recipientName;
         if (parsed.neighborhood) document.getElementById('scan-neighborhood').value = parsed.neighborhood;
 
-        playScanBeep(parsed.address || parsed.recipientName ? 'success' : 'error');
-        if (parsed.address && parsed.recipientName) {
-          showToast(`Read: ${parsed.recipientName} • ${parsed.address}`);
-        } else if (parsed.address) {
-          showToast(`Read address: ${parsed.address}`);
-        } else if (parsed.recipientName) {
-          showToast(`Read name: ${parsed.recipientName} — verify address`);
-        } else {
+        const foundSomething = Boolean(parsed.address || parsed.recipientName);
+        if (foundSomething) {
+          playScanBeep('success');
+          if (parsed.address && parsed.recipientName) {
+            showToast(`Read: ${parsed.recipientName} • ${parsed.address}`);
+          } else if (parsed.address) {
+            showToast(`Read address: ${parsed.address}`);
+          } else {
+            showToast(`Read name: ${parsed.recipientName} — verify address`);
+          }
+        } else if (!silent) {
+          playScanBeep('error');
           showToast('Text read, but no clear name/address found');
         }
+        return foundSomething;
       } catch (err) {
-        playScanBeep('error');
-        showToast('OCR error — please try again');
+        if (!silent) {
+          playScanBeep('error');
+          showToast('OCR error — please try again');
+        }
+        return false;
+      } finally {
+        ocrInProgress = false;
       }
     }
 
@@ -2015,6 +2079,16 @@
         const neighborhood = document.getElementById('scan-neighborhood').value;
         const notes = document.getElementById('scan-notes').value.trim();
         if (!barcode || !address) return;
+
+        // Duplicate address guard (borrowed from React Native snippet)
+        const addrKey = normalizeAddressKey(address);
+        const dup = state.stops.find(s => s.status === 'pending' && normalizeAddressKey(s.address) === addrKey);
+        if (dup) {
+          playScanBeep('error');
+          showToast('Address is already on your route');
+          return;
+        }
+
         const base = BROOKLYN_COORDS[neighborhood] || [40.696, -73.984];
         const jLat = (Math.random() - 0.5) * 0.008;
         const jLng = (Math.random() - 0.5) * 0.008;
@@ -2039,13 +2113,33 @@
         e.target.reset();
         renderAll();
         openLoadPlacementModal(newStop.id);
+
+        // Background geocoding for exact map pin placement (no API key required)
+        fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(address)}`)
+          .then(r => r.ok ? r.json() : [])
+          .then(results => {
+            if (results && results.length) {
+              const target = state.stops.find(s => s.id === newStop.id);
+              if (target) {
+                target.lat = parseFloat(results[0].lat);
+                target.lng = parseFloat(results[0].lon);
+                saveState();
+                if (mapInstance) renderMapMarkers();
+              }
+            }
+          })
+          .catch(() => {});
       });
 
       // Live Camera + Real-Time BarcodeDetector
       document.getElementById('btn-toggle-camera').addEventListener('click', async () => {
         try {
           cameraStream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: 'environment' } },
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1920 },
+              height: { ideal: 1080 }
+            },
             audio: false
           });
           const video = document.getElementById('camera-video');
@@ -2072,15 +2166,22 @@
                 }
               } catch (e) {}
             }, 450);
-          } else {
-            showToast('Camera active — tap Read Label (OCR) if needed');
           }
+
+          // Auto-read the full printed label (name, address, platform) every ~3s while camera is open
+          clearInterval(cameraAutoOcrTimer);
+          cameraAutoOcrTimer = setInterval(async () => {
+            if (video.readyState < 2 || ocrInProgress) return;
+            await runLabelOcr(video, true);
+          }, 3200);
+          showToast('Camera active — hold full label in view');
         } catch (err) {
           showToast('Camera permission denied or unavailable');
         }
       });
       document.getElementById('btn-close-camera').addEventListener('click', () => {
         clearInterval(cameraScanTimer);
+        clearInterval(cameraAutoOcrTimer);
         if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
         document.getElementById('camera-wrap').classList.add('hidden');
       });
