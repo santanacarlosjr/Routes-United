@@ -73,13 +73,7 @@
     img, video, iframe, embed, object { max-width: 100%; }
     .menu-toggle { display: none; }
 
-    /* =====================================================
-       PHONES & SMALL SCREENS (portrait phones, and phones held sideways).
-       Everything below is scoped to this query; wider screens are unaffected.
-       The "body" / id prefixes outrank the Tailwind utilities injected at runtime.
-       ===================================================== */
     @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
-      /* --- Text: 16px for anything you read, 13px for badges and field captions --- */
       body .text-sm,
       body .text-xs,
       body [class~="text-[11px]"],
@@ -90,22 +84,18 @@
       body [class~="text-[8px]"] { font-size: 0.75rem; }
       body { overflow-wrap: break-word; }
 
-      /* --- Tap targets: at least 44 x 44px --- */
       button, select, input:not([type="file"]), label:has(> input[type="file"]), [data-select-veh] {
         min-width: 44px;
         min-height: 44px;
       }
       [data-select-veh] { flex: 1 1 0%; }
-      /* Short action buttons beside text keep their label on one line */
       #btn-toggle-sound, #btn-nav-stop, #btn-modal-verify-tap,
       [data-dl-arch], [data-restore], [data-del-veh], [data-del-doc] { flex-shrink: 0; white-space: nowrap; }
       [id^="btn-close-"] { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
       body .pcolor-pick { width: 44px; height: 44px; }
       body .leaflet-touch .leaflet-bar a, body .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
-      /* Map pins keep their size but respond to taps in a 44px area */
       .leaflet-marker-icon::before { content: ''; position: absolute; inset: -8px; }
 
-      /* --- Header: pinned title bar, then counters and filters that scroll away --- */
       #app-header, #app-header-row { display: contents; }
       #app-brand {
         position: sticky; top: 0; z-index: 30;
@@ -117,7 +107,6 @@
       #platform-chips { margin: 0; padding: 0.5rem 0.75rem; border-bottom: 1px solid #1f2937; }
       body #platform-chips button { padding-inline: 0.875rem; }
 
-      /* --- Navigation: collapses into a menu under the title bar --- */
       .menu-toggle {
         display: inline-flex; align-items: center; gap: 0.5rem; flex-shrink: 0;
         margin-left: auto; padding: 0 0.75rem;
@@ -147,7 +136,6 @@
       #app-nav .nav-btn[aria-current="page"] { border-color: #f59e0b; }
       main { padding-bottom: max(env(safe-area-inset-bottom), 1.5rem) !important; }
 
-      /* --- Rows and grids that no longer fit side by side --- */
       body .m-wrap { flex-wrap: wrap; row-gap: 0.375rem; }
       body .m-stack { flex-direction: column; align-items: stretch; }
       body .m-one-col { grid-template-columns: minmax(0, 1fr); }
@@ -156,20 +144,16 @@
       input, select { min-width: 0; max-width: 100%; }
       #toast { width: max-content; max-width: calc(100vw - 1.5rem); white-space: normal; text-align: center; }
 
-      /* --- Dialogs stay inside the visible screen and scroll within it --- */
       [id$="-modal"] > div {
         max-height: calc(100vh - 1.5rem); max-height: calc(100dvh - 1.5rem);
         overflow-y: auto; overscroll-behavior: contain;
       }
 
-      /* --- Images and map --- */
       #modal-pod-preview { max-height: 50vh; object-fit: contain; background: #111827; }
     }
-    /* Narrowest phones: drop the decorative badge so the title bar never collides */
     @media (max-width: 359.98px) {
       #app-badge { display: none; }
     }
-    /* Phone held sideways: let the map fit under the title bar */
     @media (max-height: 500px) and (pointer: coarse) {
       #map-frame { min-height: 220px !important; }
     }
@@ -197,7 +181,6 @@
           </div>
           <p id="zone-status" class="m-caption text-[10px] font-mono text-slate-400 truncate">LOCATING GPS... • SYNCED</p>
         </div>
-        <!-- Small screens only: opens the navigation menu -->
         <button id="btn-menu" type="button" class="menu-toggle" aria-expanded="false" aria-controls="app-nav">
           <span class="sr-only">Menu, current section:</span>
           <span id="menu-current">Route</span>
@@ -509,7 +492,6 @@
           </label>
         </div>
         <img id="modal-pod-preview" class="hidden w-full max-h-40 object-cover rounded-xl border border-slateborder" alt="POD Preview" />
-        <!-- Previous Verified Door Photos (Anti-Fraud Match) -->
         <div id="modal-prev-pod-box" class="hidden p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-2">
           <div class="flex items-center justify-between m-caption m-wrap text-[10px] font-mono font-bold text-sky-300">
             <span class="inline-flex items-center gap-1"><i data-lucide="shield-check" class="w-3.5 h-3.5"></i>PREVIOUS VERIFIED DOOR PHOTO</span>
@@ -752,6 +734,96 @@
     let driverPos = { lat: 40.6960, lng: -73.9845 };
     let gpsWatchId = null;
     let lastZoneLookup = { lat: null, lng: null, time: 0 };
+    let cameraStream = null;
+    let cameraScanTimer = null;
+
+    // =====================================================
+    // SILENT BACKGROUND BARCODE & CARRIER ENGINE
+    // (Offline JS port of drogher + tracking-numbers + package-tracker-mcp)
+    // =====================================================
+    function verifyUpsCheckDigit(tracking) {
+      const t = (tracking || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+      if (!t.startsWith('1Z') || t.length !== 18) return false;
+      const body = t.slice(2, 17);
+      const checkDigit = parseInt(t[17], 10);
+      if (Number.isNaN(checkDigit)) return false;
+      let sum = 0;
+      for (let i = 0; i < body.length; i++) {
+        const ch = body[i];
+        const val = /[0-9]/.test(ch) ? parseInt(ch, 10) : ((ch.charCodeAt(0) - 63) % 10);
+        sum += (i % 2 === 1) ? val * 2 : val;
+      }
+      return ((10 - (sum % 10)) % 10) === checkDigit;
+    }
+
+    function getCarrierTrackingUrl(carrier, tracking) {
+      const code = encodeURIComponent((tracking || '').trim());
+      if (!code || code.startsWith('LBL-')) return null;
+      switch (carrier) {
+        case 'ups': return `https://www.ups.com/track?tracknum=${code}`;
+        case 'usps': return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${code}`;
+        case 'fedex': return `https://www.fedex.com/fedextrack/?trknbr=${code}`;
+        case 'dhl': return `https://www.dhl.com/en/express/tracking.html?AWB=${code}`;
+        case 'ontrac': return `https://www.ontrac.com/tracking/?number=${code}`;
+        case 'lasership': return `https://t.lasership.com/Track/${code}`;
+        case 'amazon_flex': return `https://track.amazon.com/tracking/${code}`;
+        default: return null;
+      }
+    }
+
+    function parseRawBarcodePayload(raw) {
+      const cleaned = (raw || '').replace(/[\x1d\x1e\x04]/g, '').replace(/\s+/g, '').trim();
+      const upper = cleaned.toUpperCase();
+
+      // Strip USPS IMpb routing prefix (420 + 5-digit or 9-digit ZIP)
+      let normalized = upper;
+      const impbMatch = upper.match(/^420(\d{5}|\d{9})(9[1-5]\d{18,22})$/);
+      if (impbMatch) normalized = impbMatch[2];
+
+      let carrier = null;
+      let validChecksum = null;
+
+      if (/^1Z[0-9A-Z]{16}$/.test(normalized)) {
+        carrier = 'ups';
+        validChecksum = verifyUpsCheckDigit(normalized);
+      } else if (/^1Z[0-9A-Z]{8,}$/.test(normalized)) {
+        carrier = 'ups';
+      } else if (/^TBA[0-9]{10,15}$/.test(normalized)) {
+        carrier = 'amazon_flex';
+        validChecksum = true;
+      } else if (/^(9[1-5]\d{18,22}|420\d{20,30})$/.test(normalized)) {
+        carrier = 'usps';
+      } else if (/^(?:96\d{20}|\d{12}|\d{15}|\d{20}|\d{22})$/.test(normalized)) {
+        carrier = 'fedex';
+      } else if (/^(?:JD\d{18}|\d{10})$/.test(normalized)) {
+        carrier = 'dhl';
+      } else if (/^[CD]\d{14}$/.test(normalized)) {
+        carrier = 'ontrac';
+      } else if (/^(?:1LS|LX)\w{8,}$/.test(normalized)) {
+        carrier = 'lasership';
+      }
+
+      return {
+        raw: cleaned,
+        tracking: normalized,
+        carrier,
+        validChecksum,
+        strippedPrefix: normalized !== upper,
+        trackingUrl: getCarrierTrackingUrl(carrier, normalized)
+      };
+    }
+
+    function applyParsedBarcodeSilently(rawVal) {
+      const parsed = parseRawBarcodePayload(rawVal);
+      if (!parsed.tracking) return parsed;
+      const bcInput = document.getElementById('scan-barcode');
+      if (bcInput) bcInput.value = parsed.tracking;
+      const platSel = document.getElementById('scan-platform');
+      if (platSel && parsed.carrier && platforms.some(p => p.id === parsed.carrier)) {
+        platSel.value = parsed.carrier;
+      }
+      return parsed;
+    }
 
     // Updates the top header zone label from real GPS coordinates
     async function updateZoneFromGPS(lat, lng, force = false) {
@@ -796,7 +868,6 @@
 
     function playScanBeep(type = 'success') {
       if (state.driver && state.driver.soundOnScan === false) return;
-      // Trigger haptic vibration on supported devices (Android / mobile browsers)
       try {
         if (navigator.vibrate) {
           if (type === 'success') {
@@ -1385,7 +1456,7 @@
         </div>`).join('') : `<div class="text-[11px] text-slate-500">No archived EOD files yet.</div>`;
 
       archList.querySelectorAll('[data-dl-arch]').forEach(btn => {
-        btn.addEventListener('click', () => downloadJson(routeArchives[Number(btn.dataset.dlArch)], 'DIAD-X_EOD_Archive.json'));
+        btn.addEventListener('click', () => downloadJson(routeArchives[Number(btn.dataset.dlArch)], 'RoutesUnited_EOD_Archive.json'));
       });
 
       const dbList = document.getElementById('pod-db-list');
@@ -1600,8 +1671,6 @@
       else if (tab === 'driver') { renderDriverProfile(); renderTimekeeping(); }
     }
 
-    // Small-screen navigation menu. On wider screens the toggle is hidden and the
-    // tab bar is always visible, so opening or closing has no effect there.
     function setMenuOpen(open) {
       document.getElementById('app-nav').classList.toggle('is-open', open);
       document.getElementById('btn-menu').setAttribute('aria-expanded', String(open));
@@ -1644,7 +1713,6 @@
       loadState();
       renderAll();
 
-      // Detect driver's real GPS zone for the top status bar
       if (navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(pos => {
           driverPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -1655,13 +1723,11 @@
         }, { enableHighAccuracy: true, timeout: 8000 });
       }
 
-      // Navigation (tab bar on wide screens, menu on small ones)
       initMenu();
       document.querySelectorAll('.nav-btn').forEach(btn => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
       });
 
-      // Top Car View & Optimize
       document.getElementById('btn-open-car-view').addEventListener('click', openCarViewModal);
       document.getElementById('btn-close-car-view').addEventListener('click', () => document.getElementById('car-view-modal').classList.add('hidden'));
       document.getElementById('car-view-zones').addEventListener('click', e => {
@@ -1678,7 +1744,6 @@
         if (pts.length) mapInstance.fitBounds(pts, { padding: [30, 30] });
       });
 
-      // Nav HUD
       document.getElementById('btn-nav-stop').addEventListener('click', () => {
         navTargetStopId = null;
         if (navLineLayer) navLineLayer.clearLayers();
@@ -1691,7 +1756,6 @@
         if (navTargetStopId) openStopModal(navTargetStopId);
       });
 
-      // Stop Modal Events
       document.getElementById('btn-close-stop-modal').addEventListener('click', () => document.getElementById('stop-modal').classList.add('hidden'));
       document.getElementById('modal-nav-btn').addEventListener('click', () => {
         if (state.activeStopId) startInAppNavigation(state.activeStopId);
@@ -1718,7 +1782,6 @@
         reader.readAsDataURL(file);
       });
 
-      // Driver Intel Events
       document.getElementById('modal-intel-tags').addEventListener('click', e => {
         const btn = e.target.closest('[data-intel-tag]');
         if (!btn) return;
@@ -1779,7 +1842,9 @@
       // Scan Form
       document.getElementById('scan-form').addEventListener('submit', e => {
         e.preventDefault();
-        const barcode = document.getElementById('scan-barcode').value.trim();
+        const rawBarcode = document.getElementById('scan-barcode').value.trim();
+        const parsed = parseRawBarcodePayload(rawBarcode);
+        const barcode = parsed.tracking || rawBarcode;
         const platform = document.getElementById('scan-platform').value;
         const address = document.getElementById('scan-address').value.trim();
         const neighborhood = document.getElementById('scan-neighborhood').value;
@@ -1793,7 +1858,7 @@
           address,
           neighborhood,
           platform,
-          packages: [{ barcode, verified: false }],
+          packages: [{ barcode, verified: false, trackingUrl: parsed.trackingUrl || null, validChecksum: parsed.validChecksum }],
           lat: base[0] + jLat,
           lng: base[1] + jLng,
           notes,
@@ -1834,9 +1899,9 @@
                 if (codes && codes.length) {
                   const val = codes[0].rawValue;
                   if (val) {
-                    document.getElementById('scan-barcode').value = val;
+                    const parsed = applyParsedBarcodeSilently(val);
                     playScanBeep('success');
-                    showToast(`Scanned: ${val}`);
+                    showToast(`Scanned: ${parsed.tracking}`);
                     document.getElementById('scan-address').focus();
                   }
                 }
@@ -1865,8 +1930,8 @@
           const text = (result.data && result.data.text) ? result.data.text.trim() : '';
           if (text) {
             const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-            const trackingMatch = text.match(/\b(1Z[0-9A-Z]{10,}|[A-Z0-9]{10,22})\b/);
-            if (trackingMatch) document.getElementById('scan-barcode').value = trackingMatch[1];
+            const trackingMatch = text.match(/\b(1Z[0-9A-Z]{10,}|TBA[0-9]{10,}|420\d{20,30}|9[1-5]\d{18,22}|[A-Z0-9]{10,22})\b/i);
+            if (trackingMatch) applyParsedBarcodeSilently(trackingMatch[1]);
             const addrLine = lines.find(l => /\d+\s+[A-Za-z0-9.\s]+(Ave|St|Rd|Blvd|Pkwy|Pl|Ln|Dr|Ct)/i.test(l));
             if (addrLine) document.getElementById('scan-address').value = addrLine;
             playScanBeep('success');
@@ -1886,6 +1951,7 @@
       document.getElementById('scan-barcode').addEventListener('keydown', e => {
         if (e.key === 'Enter' && e.target.value.trim()) {
           e.preventDefault();
+          applyParsedBarcodeSilently(e.target.value);
           playScanBeep('success');
           document.getElementById('scan-address').focus();
         }
@@ -1958,9 +2024,6 @@
       });
       document.getElementById('btn-export-pod-db').addEventListener('click', () => {
         downloadJson(podPhotoDb, 'RoutesUnited_POD_AntiFraud_DB.json');
-      });
-      document.getElementById('btn-export-pod-db').addEventListener('click', () => {
-        downloadJson(podPhotoDb, 'DIAD-X_POD_AntiFraud_DB.json');
       });
       document.getElementById('btn-reset-demo').addEventListener('click', () => {
         state.stops = [];
